@@ -158,6 +158,25 @@ const BTN = {
   special: { x: W - 62,  y: H - 190, r: 36, label: '★', col: '#ffcc00' },
 };
 const PAUSE_BTN = { x: W / 2, y: 26, r: 22 };
+const MENU = {
+  pause: [{ id: 'resume', label: 'RESUME', col: '#3ddc84' }, { id: 'restart', label: 'RESTART STAGE', col: '#ffb000' }, { id: 'menu', label: 'MAIN MENU', col: '#ff3d5a' }],
+  over:  [{ id: 'restart', label: 'TRY AGAIN', col: '#3ddc84' }, { id: 'menu', label: 'MAIN MENU', col: '#ff3d5a' }],
+  ending:[{ id: 'menu', label: 'MAIN MENU', col: '#3ddc84' }],
+};
+function menuRects(kind) { const it = MENU[kind]; return it.map((m, i) => ({ ...m, x: W / 2 - 150, y: kind === 'ending' ? H - 78 : H / 2 + 10 + i * 72 - (it.length > 2 ? 40 : 0), w: 300, h: 58 })); }
+function menuHit(kind) {
+  if (!input.pressed.tap) return null;
+  for (const r of menuRects(kind)) if (input.tapX >= r.x && input.tapX <= r.x + r.w && input.tapY >= r.y && input.tapY <= r.y + r.h) return r.id;
+  return null;
+}
+function drawMenu(kind) {
+  for (const r of menuRects(kind)) {
+    ctx.fillStyle = r.col; rrect(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
+    txt(r.label, r.x + r.w / 2, r.y + r.h / 2 + 2, 26, '#fff');
+  }
+}
+function goMenu() { Snd.stopMusic(); game.player = null; game.state = 'title'; game.stateT = 0; }
+function restartStage() { game.lives = Math.max(game.lives, 3); game.player = null; startLevel(); }
 const SOUND_BTN = { x: W - 28, y: 26, r: 20 };
 let joy = null;           // {id, ox, oy, x, y}
 const btnTouches = {};    // pointerId -> button name
@@ -262,7 +281,7 @@ function setState(f, s) { f.state = s; f.t = 0; f.hitIds.clear(); }
 function frameOf(f) {
   switch (f.state) {
     case 'idle': return F.IDLE[Math.floor(f.anim * 6) % 4];
-    case 'walk': return F.WALK[Math.floor(f.anim * 9) % 4];
+    case 'walk': return [4, 0, 6, 2][Math.floor(f.anim * 8) % 4];
     case 'punch': return f.t < ATK.punch.dur * 0.35 ? 8 : 9;
     case 'kick': return f.t < ATK.kick.dur * 0.35 ? 10 : 11;
     case 'jump': return f.airAtk ? 11 : 12;
@@ -604,7 +623,10 @@ function update(dt) {
     if (pr.pause) { game.state = 'pause'; Snd.stopMusic(); }
     else updatePlay(dt);
   } else if (game.state === 'pause') {
-    if (pr.pause || pr.tap || pr.start) { game.state = 'play'; Snd.startMusic(THEMES[game.bossId].key); }
+    const m = menuHit('pause');
+    if (m === 'resume' || pr.pause || pr.start) { game.state = 'play'; Snd.startMusic(THEMES[game.bossId].key); }
+    else if (m === 'restart') restartStage();
+    else if (m === 'menu') goMenu();
   } else if (game.state === 'clear') {
     if (game.stateT > 1.2 && (pr.tap || pr.start || pr.punch)) {
       game.level++;
@@ -612,9 +634,11 @@ function update(dt) {
       else startLevel();
     }
   } else if (game.state === 'over') {
-    if (game.stateT > 1.2 && (pr.tap || pr.start || pr.punch)) { game.lives = 3; game.score = Math.floor(game.score / 2); startLevel(); }
+    const m = game.stateT > 1.0 ? menuHit('over') : null;
+    if (m === 'restart' || (game.stateT > 1.2 && (pr.start || pr.punch))) { game.score = Math.floor(game.score / 2); restartStage(); }
+    else if (m === 'menu') goMenu();
   } else if (game.state === 'ending') {
-    if (game.stateT > 3 && (pr.tap || pr.start)) { game.state = 'title'; game.stateT = 0; Snd.stopMusic(); }
+    if (game.stateT > 3 && (menuHit('ending') || pr.start)) goMenu();
   }
   input.pressed = {};
 }
@@ -622,6 +646,7 @@ function update(dt) {
 function updateSelect(pr) {
   if (pr.left) { game.sel = (game.sel + 6) % 7; Snd.select(); }
   if (pr.right) { game.sel = (game.sel + 1) % 7; Snd.select(); }
+  if (pr.tap && input.tapX < 130 && input.tapY < 64) { goMenu(); return; }
   if (pr.tap) {
     const slot = selectSlotAt(input.tapX, input.tapY);
     if (slot >= 0) { if (slot === game.sel && game.stateT > 0.3) pr.start = true; else { game.sel = slot; Snd.select(); } }
@@ -680,7 +705,7 @@ function drawFighter(f, ox) {
   if (f.inv > 0 && f.state !== 'roll' && f.state !== 'special' && Math.floor(f.inv * 14) % 2) return;
   const fr = frameOf(f), s = f.scale;
   const sx = (fr % 4) * CELL, sy = Math.floor(fr / 4) * CELL;
-  const X = f.x - ox, Y = f.y - f.z;
+  const X = f.x - ox, Y = f.y - f.z - (f.state === 'walk' && Math.floor(f.anim * 8) % 2 ? 3 * s : 0);
   // shadow
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(X, f.y + 2, 38 * s * (f.state === 'down' && f.z <= 0 ? 1.8 : 1), 9 * s, 0, 0, Math.PI * 2); ctx.fill();
@@ -873,6 +898,7 @@ function drawSelect() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 20; i++) { ctx.fillStyle = `rgba(255,61,240,${0.05 + (i % 3) * 0.03})`; ctx.fillRect(0, i * 28 + ((game.stateT * 40) % 28), W, 2); }
   txt('CHOOSE YOUR FIGHTER', W / 2, 60, 40, '#ffde00');
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(ctx, 16, 16, 110, 44, 10); ctx.fill(); txt('◀ BACK', 71, 39, 18, '#fff');
   const slots = selectSlots();
   slots.forEach((r, i) => {
     const id = ORDER[i], sel = i === game.sel;
@@ -905,9 +931,9 @@ function drawWorldStatic() {
   const bg = game.bg; ctx.drawImage(bg.far, 0, 0); ctx.drawImage(bg.near, 0, 0, W, H, 0, 0, W, H);
 }
 
-function drawOverlay(title, sub, col) {
+function drawOverlay(title, sub, col, dy = -30) {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
-  txt(title, W / 2, H / 2 - 30, 70, col, 'center', '#000', 10);
+  txt(title, W / 2, H / 2 + dy, 70, col, 'center', '#000', 10);
   if (sub && Math.floor(game.stateT * 2) % 2 === 0) txt(sub, W / 2, H / 2 + 50, 24, '#fff');
 }
 
@@ -920,7 +946,7 @@ function drawEnding() {
   txt('YOU WIN!', W / 2, 90, 80, '#fff', 'center', '#000', 12);
   txt(CHARS[id].name + ' IS THE FIGHT NIGHT CHAMPION!', W / 2, 160, 24, '#fff');
   txt('SCORE ' + game.score, W / 2, 200, 22, '#000', 'center', null);
-  if (game.stateT > 3 && Math.floor(game.stateT * 2) % 2 === 0) txt('TAP TO PLAY AGAIN', W / 2, H - 24, 22, '#fff');
+  
 }
 
 function render() {
@@ -935,10 +961,10 @@ function render() {
     case 'select': drawSelect(); break;
     case 'intro': drawIntro(); break;
     case 'play': drawWorld(); drawHUD(); drawControls(); break;
-    case 'pause': drawWorld(); drawHUD(); drawOverlay('PAUSED', 'TAP TO CARRY ON', '#fff'); break;
+    case 'pause': drawWorld(); drawHUD(); drawOverlay('PAUSED', '', '#fff', -130); drawMenu('pause'); break;
     case 'clear': drawWorld(); drawHUD(); drawOverlay('STAGE CLEAR!', 'TAP FOR NEXT STAGE', '#3dff8a'); break;
-    case 'over': drawWorld(); drawOverlay('GAME OVER', 'TAP TO TRY AGAIN', '#ff3d3d'); break;
-    case 'ending': drawEnding(); break;
+    case 'over': drawWorld(); drawOverlay('GAME OVER', '', '#ff3d3d', -100); if (game.stateT > 1) drawMenu('over'); break;
+    case 'ending': drawEnding(); if (game.stateT > 3) drawMenu('ending'); break;
   }
   ctx.restore();
 }
