@@ -30,6 +30,15 @@ const THEMES = {
   'ladybug':    { title: 'BUG PARK',       paint: paintPark,    key: 4 },
   'boy-wonder': { title: 'WONDER DOJO',    paint: paintDojo,    key: 1 },
 };
+// Each boss's own crew of goons (weak, medium, captain). Missing crews fall back to tinted clones of the boss.
+const GOONS = {
+  'challenger': ['picket', 'spray-tech', 'chain-linker'],
+  'champion':   ['hand-wrap', 'strategist', 'quick-speed'],
+  'gigabyte':   ['circuit-rat', 'tech-sarge', 'data-bruiser'],
+  'brawler':    ['graffiti-prowler', 'scrap-tire', 'chain-link'],
+  'ladybug':    ['spot-puppet', 'tyre-shell', 'yoyo-goon'],
+  'boy-wonder': ['shield-bearer', 'concrete-fist', 'thorn-brute'],
+};
 const TIERS = [
   { tint: [120, 130, 170], hp: 28, dmg: 0.7, spd: 95,  scale: 0.84, cd: [1.5, 2.4], name: 'SHADOW' },
   { tint: [70, 200, 110],  hp: 44, dmg: 1.0, spd: 115, scale: 0.86, cd: [1.1, 1.9], name: 'VENOM' },
@@ -562,6 +571,8 @@ function spawnEnemy(tier) {
   const e = makeFighter(pool[0], 'e', x, rand(GROUND_TOP + 10, GROUND_BOT - 10), {
     tier, scale: T.scale, hp: Math.round(T.hp * (1 + L * 0.18)), dmg: T.dmg * (1 + L * 0.1), spd: T.spd + L * 6,
   });
+  const crew = GOONS[game.bossId], gid = crew && crew[tier] && IMG['goon-' + crew[tier]] ? 'goon-' + crew[tier] : null;
+  if (gid) { e.sheet = IMG[gid]; e.scale = DRAW * [0.9, 0.95, 1.02][tier]; }
   e.x = x; e.face = -side; e.enter = true;
   game.ents.push(e);
 }
@@ -1124,7 +1135,9 @@ function frame(t) {
 
 (async function boot() {
   const ids = Object.keys(CHARS);
-  await Promise.all([...ids.map((id) => loadImg(id, 'assets/' + id + '.png')), loadImg('boy-wonder-portrait', 'assets/boy-wonder-portrait.png')]);
+  const goons = [].concat(...Object.values(GOONS));
+  await Promise.all([...ids.map((id) => loadImg(id, 'assets/' + id + '.png')), loadImg('boy-wonder-portrait', 'assets/boy-wonder-portrait.png'),
+    ...goons.map((g) => loadImg('goon-' + g, 'assets/goon-' + g + '.png'))]);
   document.getElementById('loading').remove();
   game.state = 'title'; game.stateT = 0;
   // test hook for automated checks
