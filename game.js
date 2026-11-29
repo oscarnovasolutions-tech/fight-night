@@ -191,7 +191,7 @@ function drawMenu(kind) {
     txt(r.label, r.x + r.w / 2, r.y + r.h / 2 + 2, 26, '#fff');
   });
 }
-function goMenu() { Snd.stopMusic(); game.player = null; game.state = 'title'; game.stateT = 0; }
+function goMenu() { game.vsLostAll = false; game.pauseFrom = null; game.vsActive = false; Snd.stopMusic(); game.player = null; game.state = 'title'; game.stateT = 0; }
 function restartStage() { game.lives = Math.max(game.lives, 3); game.player = null; startLevel(); }
 const SOUND_BTN = { x: W - 28, y: 26, r: 20 };
 let joy = null;           // {id, ox, oy, x, y}
@@ -207,6 +207,13 @@ cv.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse') touchUsed = true;
   const p = toLogical(e);
   press('tap'); input.tapX = p.x; input.tapY = p.y;
+  if (game.state === 'vs') {
+    for (const [n, b] of Object.entries(VSBTN)) {
+      if (Math.hypot(p.x - b.x, p.y - b.y) < b.r + 12) { press(n); btnTouches[e.pointerId] = n; return; }
+    }
+    if (Math.hypot(p.x - VS_PAUSE.x, p.y - VS_PAUSE.y) < 32) { press('pause'); return; }
+    if (p.x < W * 0.5 && !joy) { joy = { id: e.pointerId, ox: p.x, oy: p.y, x: p.x, y: p.y }; }
+  }
   if (game.state === 'play') {
     for (const [n, b] of Object.entries(BTN)) {
       if (Math.hypot(p.x - b.x, p.y - b.y) < b.r + 14) { press(n); btnTouches[e.pointerId] = n; return; }
@@ -229,7 +236,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const KEYMAP = {
   KeyJ: 'punch', KeyZ: 'punch', KeyK: 'kick', KeyX: 'kick', Space: 'jump', KeyC: 'jump',
-  KeyL: 'special', KeyV: 'special', Enter: 'start', KeyP: 'pause', Escape: 'pause', KeyM: 'mute',
+  KeyL: 'special', KeyV: 'special', KeyO: 'super', KeyI: 'super', Enter: 'start', KeyP: 'pause', Escape: 'pause', KeyM: 'mute',
 };
 window.addEventListener('keydown', (e) => {
   Snd.init();
@@ -246,11 +253,11 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { input.keys[e.code] = false; });
 
 // Bluetooth / USB controllers (PS4, PS5, Xbox) via the standard Gamepad mapping
-const PADMAP = { 0: 'punch', 1: 'kick', 2: 'jump', 3: 'special', 9: 'pause', 8: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PADMAP = { 0: 'punch', 1: 'kick', 2: 'jump', 3: 'special', 6: 'super', 7: 'super', 9: 'pause', 8: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const padPrev = {};
 input.pad = false;
 function readPad() {
-  let mx = 0, my = 0, any = false;
+  let mx = 0, my = 0, any = false, blockHeld = false;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const gp of pads) {
     if (!gp) continue;
@@ -274,10 +281,11 @@ function readPad() {
     if (dir && prev.dir !== dir) press(dir);
     prev.dir = dir;
     const b = gp.buttons;
+    if ((b[4] && b[4].pressed) || (b[5] && b[5].pressed)) blockHeld = true;
     if (b[14] && b[14].pressed) mx -= 1; if (b[15] && b[15].pressed) mx += 1;
     if (b[12] && b[12].pressed) my -= 1; if (b[13] && b[13].pressed) my += 1;
   }
-  input.pad = any;
+  input.pad = any; input.padBlock = blockHeld;
   return [Math.max(-1, Math.min(1, mx)), Math.max(-1, Math.min(1, my))];
 }
 
@@ -602,7 +610,7 @@ function beginPhase(i) {
     game.waveQ = game.waves[i].slice(); game.spawnT = 0.3;
     banner(i === 0 ? 'FIGHT!' : 'WAVE ' + (i + 1), 1.3, i === 2 ? '#ffcc00' : '#fff');
   } else {
-    game.waveQ = []; spawnBoss();
+    game.waveQ = []; startVs();
   }
 }
 
@@ -674,14 +682,16 @@ function update(dt) {
   } else if (game.state === 'select') updateSelect(pr);
   else if (game.state === 'intro') {
     if (game.stateT > 2.6 || (game.stateT > 0.6 && (pr.tap || pr.start || pr.punch))) { game.state = 'play'; game.stateT = 0; game.started = false; game.goShown = false; }
+  } else if (game.state === 'vs') {
+    updateVs(dt);
   } else if (game.state === 'play') {
     if (pr.pause) { game.state = 'pause'; game.menuKind = null; Snd.stopMusic(); }
     else updatePlay(dt);
   } else if (game.state === 'pause') {
     const m = menuHit('pause');
-    if (m === 'resume' || pr.pause) { game.state = 'play'; Snd.startMusic(THEMES[game.bossId].key); }
-    else if (m === 'restart') restartStage();
-    else if (m === 'menu') goMenu();
+    if (m === 'resume' || pr.pause) { game.state = game.pauseFrom === 'vs' ? 'vs' : 'play'; game.pauseFrom = null; Snd.startMusic(THEMES[game.bossId].key); }
+    else if (m === 'restart') { if (game.pauseFrom === 'vs') { game.pauseFrom = null; startVs(); Snd.startMusic(THEMES[game.bossId].key); } else restartStage(); }
+    else if (m === 'menu') { game.pauseFrom = null; game.vsActive = false; goMenu(); }
   } else if (game.state === 'clear') {
     if (game.stateT > 1.2 && (pr.tap || pr.start || pr.punch)) {
       game.level++;
@@ -690,7 +700,7 @@ function update(dt) {
     }
   } else if (game.state === 'over') {
     const m = game.stateT > 1.0 ? menuHit('over') : null;
-    if (m === 'restart') { game.score = Math.floor(game.score / 2); restartStage(); }
+    if (m === 'restart') { game.score = Math.floor(game.score / 2); if (game.vsLostAll) { game.vsLostAll = false; game.lives = 3; startVs(); Snd.startMusic(THEMES[game.bossId].key); } else restartStage(); }
     else if (m === 'menu') goMenu();
   } else if (game.state === 'ending') {
     if (game.stateT > 3 && menuHit('ending')) goMenu();
@@ -967,7 +977,9 @@ function drawSelect() {
     nm.forEach((n, k) => txt(n, r.x + r.w / 2, r.y + r.h - 34 + k * 17 - (nm.length - 1) * 8, 14, sel ? '#ffde00' : '#fff'));
   });
   const c = CHARS[ORDER[game.sel]];
-  txt('SPECIAL MOVE: ' + c.best.toUpperCase(), W / 2, 440, 20, c.col);
+  const mv = MOVES[ORDER[game.sel]];
+  txt(mv.sp.map((m) => m.n).join('  ·  '), W / 2, 432, 18, c.col);
+  txt('SUPER: ' + mv.su.n, W / 2, 456, 15, '#fff');
   ctx.fillStyle = '#ff2d55'; rrect(ctx, W / 2 - 140, H - 82, 280, 60, 14); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
   txt('FIGHT!', W / 2, H - 52, 34, '#fff');
 }
@@ -1017,9 +1029,10 @@ function render() {
     case 'select': drawSelect(); break;
     case 'intro': drawIntro(); break;
     case 'play': drawWorld(); drawHUD(); drawControls(); break;
-    case 'pause': drawWorld(); drawHUD(); drawOverlay('PAUSED', '', '#fff', -130); drawMenu('pause'); break;
-    case 'clear': drawWorld(); drawHUD(); drawOverlay('STAGE CLEAR!', 'TAP FOR NEXT STAGE', '#3dff8a'); break;
-    case 'over': drawWorld(); drawOverlay('GAME OVER', '', '#ff3d3d', -100); if (game.stateT > 1) drawMenu('over'); break;
+    case 'vs': drawVs(); break;
+    case 'pause': if (game.pauseFrom === 'vs') drawVs(); else { drawWorld(); drawHUD(); } drawOverlay('PAUSED', '', '#fff', -130); drawMenu('pause'); break;
+    case 'clear': if (game.bossDown && vs && game.bossId === vs.b.id) drawVs(); else { drawWorld(); drawHUD(); } drawOverlay('STAGE CLEAR!', 'TAP FOR NEXT STAGE', '#3dff8a'); break;
+    case 'over': if (game.vsLostAll) drawVs(); else drawWorld(); drawOverlay('GAME OVER', '', '#ff3d3d', -100); if (game.stateT > 1) drawMenu('over'); break;
     case 'ending': drawEnding(); if (game.stateT > 3) drawMenu('ending'); break;
   }
   ctx.restore();
