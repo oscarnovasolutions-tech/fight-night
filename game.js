@@ -38,6 +38,7 @@ const GOONS = {
   'brawler':    ['graffiti-prowler', 'scrap-tire', 'chain-link'],
   'ladybug':    ['spot-puppet', 'tyre-shell', 'yoyo-goon'],
   'boy-wonder': ['shield-bearer', 'concrete-fist', 'thorn-brute'],
+  'kai':        ['tag-runner', 'glow-stick', 'static'],
 };
 const TIERS = [
   { tint: [120, 130, 170], hp: 28, dmg: 0.7, spd: 95,  scale: 0.84, cd: [1.5, 2.4], name: 'SHADOW' },
@@ -191,7 +192,7 @@ function drawMenu(kind) {
     txt(r.label, r.x + r.w / 2, r.y + r.h / 2 + 2, 26, '#fff');
   });
 }
-function goMenu() { game.vsLostAll = false; game.pauseFrom = null; game.vsActive = false; Snd.stopMusic(); game.player = null; game.state = 'title'; game.stateT = 0; }
+function goMenu() { game.trueEnd = false; game.vsLostAll = false; game.pauseFrom = null; game.vsActive = false; Snd.stopMusic(); game.player = null; game.state = 'title'; game.stateT = 0; }
 function restartStage() { game.lives = Math.max(game.lives, 3); game.player = null; startLevel(); }
 const SOUND_BTN = { x: W - 28, y: 26, r: 20 };
 let joy = null;           // {id, ox, oy, x, y}
@@ -927,32 +928,58 @@ function drawControls() {
     ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(120, H - 110, 26, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   }
   const held = new Set(Object.values(btnTouches));
+  // buttons go see-through when a fighter is standing behind them
+  const boxes = game.ents.filter((f) => !f.dead).map((f) => { const X = f.x - game.camX, h = 175 * f.scale, w = 70 * f.scale; return { x0: X - w, x1: X + w, y0: f.y - f.z - h, y1: f.y - f.z + 10 }; });
   for (const [n, b] of Object.entries(BTN)) {
     const ready = n !== 'special' || game.player.meter >= 100;
-    ctx.globalAlpha = held.has(n) ? 0.9 : ready ? 0.55 : 0.25;
+    const covers = boxes.some((q) => b.x + b.r > q.x0 && b.x - b.r < q.x1 && b.y + b.r > q.y0 && b.y - b.r < q.y1);
+    ctx.globalAlpha = held.has(n) ? 0.9 : covers ? 0.2 : ready ? 0.55 : 0.25;
     ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.globalAlpha = 1; txt(b.label, b.x, b.y + 2, b.r * 0.8, '#fff');
+    ctx.globalAlpha = covers && !held.has(n) ? 0.45 : 1; txt(b.label, b.x, b.y + 2, b.r * 0.8, '#fff'); ctx.globalAlpha = 1;
   }
 }
 
 // ---------------------------------------------------------------- screens
+// Title group shot: [id, x, feetY, scale, faceLeft]  (back row first so the front row overlaps it)
+const TITLE_CREW = [
+  ['champion', 135, 470, 1.04, false], ['gigabyte', 330, 452, 0.98, false], ['brawler', 630, 452, 1.0, true], ['challenger', 825, 470, 1.04, true],
+  ['kai', 265, 532, 1.2, false], ['boy-wonder', 480, 540, 1.34, false], ['ladybug', 700, 534, 1.18, true],
+];
 function drawTitle() {
   const bg = titleBg();
   ctx.drawImage(bg.far, -(game.stateT * 30) % bg.far.width, 0); ctx.drawImage(bg.far, bg.far.width - (game.stateT * 30) % bg.far.width, 0);
   ctx.drawImage(bg.near, 0, 0, W, H, 0, 0, W, H);
-  ctx.fillStyle = 'rgba(10,0,30,0.45)'; ctx.fillRect(0, 0, W, H);
-  const img = IMG['boy-wonder-portrait'];
-  if (img) { const h = 400, w = img.width * h / img.height; ctx.drawImage(img, W - w - 60, H - h - 20, w, h); }
-  ctx.save(); ctx.translate(330, 170); ctx.rotate(-0.06);
-  const g = ctx.createLinearGradient(0, -70, 0, 70); g.addColorStop(0, '#fff36b'); g.addColorStop(0.5, '#ff7a00'); g.addColorStop(1, '#ff1f6b');
-  ctx.font = '900 104px "Arial Black", Impact, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 14; ctx.strokeStyle = '#000'; ctx.strokeText('FIGHT', 0, -55); ctx.strokeText('NIGHT!', 0, 55);
-  ctx.fillStyle = g; ctx.fillText('FIGHT', 0, -55); ctx.fillText('NIGHT!', 0, 55);
-  ctx.restore();
-  txt('A SUBHAAN PRODUCTION', 330, 300, 18, '#8ff', 'center');
-  if (Math.floor(game.stateT * 2) % 2 === 0) txt(touchUsed || 'ontouchstart' in window ? 'TAP TO START' : 'PRESS ENTER OR CLICK', 330, 400, 30, '#fff');
-  txt('© 2026  7 FIGHTERS · 6 STAGES', 330, H - 26, 13, '#aaa');
+  ctx.fillStyle = 'rgba(10,0,30,0.5)'; ctx.fillRect(0, 0, W, H);
+  // spotlight glow behind the crew
+  const sg = ctx.createRadialGradient(W / 2, H - 60, 20, W / 2, H - 60, 520);
+  sg.addColorStop(0, 'rgba(255,120,40,0.45)'); sg.addColorStop(1, 'rgba(255,60,120,0)');
+  ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+  // the crew
+  TITLE_CREW.forEach(([id, x, fy, sc, flip], i) => {
+    if (!IMG[id]) return;
+    const back = i < 4, dw = CELL * sc * CHARS[id].size;
+    const fr = F.IDLE[Math.floor(game.stateT * 6 + i * 1.7) % 4];
+    ctx.save(); ctx.translate(x, fy);
+    if (flip) ctx.scale(-1, 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(0, 2, dw * 0.22, dw * 0.05, 0, 0, 7); ctx.fill();
+    if (back) ctx.filter = 'brightness(0.78)';
+    ctx.drawImage(IMG[id], (fr % 4) * CELL, Math.floor(fr / 4) * CELL, CELL, CELL, -dw / 2, -dw * BASE, dw, dw);
+    ctx.restore();
+  });
+  // logo
+  const L = IMG['logo'];
+  if (L) {
+    const bob = Math.sin(game.stateT * 2.2) * 4, w = 470, h = L.height * w / L.width;
+    ctx.save(); ctx.translate(W / 2, 128 + bob); ctx.rotate(-0.03 + Math.sin(game.stateT * 1.3) * 0.01);
+    ctx.drawImage(L, -w / 2, -h / 2, w, h); ctx.restore();
+  }
+  txt('A SUBHAAN PRODUCTION', W / 2, 262, 17, '#8ff', 'center');
+  if (Math.floor(game.stateT * 2) % 2 === 0) {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; rrect(ctx, W / 2 - 190, 290, 380, 46, 12); ctx.fill();
+    txt(touchUsed || 'ontouchstart' in window ? 'TAP TO START' : 'PRESS ENTER OR CLICK', W / 2, 314, 28, '#fff');
+  }
+  txt('© 2026  7 FIGHTERS · 6 STAGES', W - 12, H - 14, 12, '#ccc', 'right');
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(SOUND_BTN.x, SOUND_BTN.y, SOUND_BTN.r, 0, 7); ctx.fill();
   txt(Snd.on ? '♪' : '×', SOUND_BTN.x, SOUND_BTN.y + 1, 20, '#fff', 'center', null);
 }
@@ -1011,8 +1038,14 @@ function drawEnding() {
   for (let i = 0; i < 40; i++) { const r = seeded(i)(); ctx.fillStyle = ['#fff', '#3df', '#f3d', '#3f6'][i % 4]; ctx.fillRect((r * W + game.stateT * 60 * (i % 5 + 1)) % W, (i * 37 + game.stateT * 120 * (1 + (i % 3))) % H, 8, 14); }
   const id = game.heroId, dw = CELL * 1.35;
   ctx.drawImage(IMG[id], (12 % 4) * CELL, 3 * CELL, CELL, CELL, W / 2 - dw / 2, H - 50 - dw * BASE + 40 - Math.abs(Math.sin(game.stateT * 4)) * 30, dw, dw);
-  txt('YOU WIN!', W / 2, 90, 80, '#fff', 'center', '#000', 12);
-  txt(CHARS[id].name + ' IS THE FIGHT NIGHT CHAMPION!', W / 2, 160, 24, '#fff');
+  if (game.trueEnd && IMG['feraldon']) {   // the defeated mutant, knocked out in the background
+    const fw = CELL * 2.2;
+    ctx.save(); ctx.globalAlpha = 0.9; ctx.translate(W - 240, H - 20); ctx.scale(-1, 1);
+    ctx.drawImage(IMG['feraldon'], 2 * CELL, 3 * CELL, CELL, CELL, -fw / 2, -fw * BASE, fw, fw); ctx.restore();
+    for (let i = 0; i < 3; i++) txt('★', W - 280 + Math.cos(game.stateT * 4 + i * 2.1) * 40, H - 150 + Math.sin(game.stateT * 4 + i * 2.1) * 10, 22, '#fff36b');
+  }
+  txt(game.trueEnd ? 'TRUE ENDING!' : 'YOU WIN!', W / 2, 90, 80, '#fff', 'center', '#000', 12);
+  txt(game.trueEnd ? CHARS[id].name + ' DEFEATED FERALDON AND SAVED FIGHT NIGHT!' : CHARS[id].name + ' IS THE FIGHT NIGHT CHAMPION!', W / 2, 160, 24, '#fff');
   txt('SCORE ' + game.score, W / 2, 200, 22, '#000', 'center', null);
   
 }
@@ -1194,7 +1227,7 @@ function frame(t) {
 (async function boot() {
   const ids = Object.keys(CHARS);
   const goons = [].concat(...Object.values(GOONS));
-  await Promise.all([...ids.map((id) => loadImg(id, 'assets/' + id + '.png')), loadImg('boy-wonder-portrait', 'assets/boy-wonder-portrait.png'),
+  await Promise.all([...ids.map((id) => loadImg(id, 'assets/' + id + '.png')), loadImg('boy-wonder-portrait', 'assets/boy-wonder-portrait.png'), loadImg('logo', 'assets/logo.png'), loadImg('feraldon', 'assets/feraldon.png'),
     ...goons.map((g) => loadImg('goon-' + g, 'assets/goon-' + g + '.png'))]);
   document.getElementById('loading').remove();
   game.state = 'title'; game.stateT = 0;

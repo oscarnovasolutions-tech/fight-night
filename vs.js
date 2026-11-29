@@ -26,6 +26,16 @@ const MOVES = {
                   su: { n: 'POLKA-DOT PANIC', type: 'rush' }, win: 'SPOTS AND DOTS!' },
 };
 
+// ---- Surprise final boss (not playable). Arrives by lightning after the last stage boss falls.
+CHARS['feraldon'] = { name: 'FERALDON', size: 1.0, col: '#7dff4a', fx: 'beam', cx: 0.5, best: 'Toxic Roar' };
+MOVES['feraldon'] = { sp: [{ n: 'TOXIC ROAR', type: 'shot', fx: 'beam' }, { n: 'SAVAGE POUNCE', type: 'dash' }, { n: 'QUAKE STOMP', type: 'slam' }],
+                      su: { n: 'MUTANT FRENZY', type: 'rush' }, win: 'ROOOAAARRR!' };
+const FINAL_ID = 'feraldon';
+const isFinalStage = () => game.level >= game.bosses.length - 1;
+// how far a fighter's hits reach (giants get long arms, but not silly-long) + extra for hitting a giant's wide body
+const reachK = (f) => (f.big ? 1.55 : f.scale / DRAW);
+const bodyX = (o) => (o.big ? 42 : 0);
+
 const NORM = {
   punch:  { dur: 0.26, a: 0.06, b: 0.14, range: 88,  dmg: 5, stun: 0.26, fr: [8, 9] },
   kick:   { dur: 0.40, a: 0.14, b: 0.27, range: 112, dmg: 8, stun: 0.32, fr: [10, 11] },
@@ -53,11 +63,12 @@ function vsFighter(id, side) {
     state: 'idle', t: 0, anim: Math.random(), hp: 100, maxhp: 100, meter: vs ? (side === 'p' ? vs.pm : vs.bm) || 0 : 0,
     scale: DRAW * ch.size * 1.1, sheet: IMG[id], mv: null, hit: false, inv: 0, flash: 0, stun: 0,
     blocking: false, crouch: false, airAtk: false, trail: [], cool: 0,
+    ...(id === FINAL_ID ? { big: true, scale: DRAW * 2.05, hp: 190, maxhp: 190 } : {}),
   };
 }
 
 function startVs() {
-  const L = game.level;
+  const L = game.level, wasFinal = !!(vs && vs.final && game.state === 'pause');
   vs = {
     p: null, b: null, round: 1, pw: 0, bw: 0, timer: ROUND_TIME, phase: 'splash', t: 0,
     shots: [], hitstop: 0, freeze: 0, freezeBy: null, callout: null, msg: null, beam: null, combo: null,
@@ -72,15 +83,16 @@ function startVs() {
   game.state = 'vs'; game.stateT = 0; game.banner = null;
   vsResetRound();
   vs.phase = 'splash'; vs.t = 0;
+  if (wasFinal) { vsMakeFinal(); vsResetRound(); }
   Snd.big();
 }
 
 function vsResetRound() {
   if (vs.p) { vs.pm = vs.p.meter; vs.bm = vs.b.meter; }
   vs.p = vsFighter(game.heroId, 'p');
-  vs.b = vsFighter(game.bossId, 'b');
+  vs.b = vsFighter(vs.final ? FINAL_ID : game.bossId, 'b');
   vs.shots = []; vs.beam = null; vs.combo = null; vs.callout = null; vs.freeze = 0;
-  vs.timer = ROUND_TIME; vs.phase = 'ready'; vs.t = 0; vs.rb = false; vs.go = false;
+  vs.timer = vs.final ? 99 : ROUND_TIME; vs.phase = 'ready'; vs.t = 0; vs.rb = false; vs.go = false;
   game.parts = [];
 }
 
@@ -177,7 +189,7 @@ function vsUpdateFighter(f, dt) {
     case 'atk': {
       if (!f.hit && f.t >= mv.a && f.t <= mv.b) {
         const dx = (o.x - f.x) * f.face;
-        if (dx > -10 && dx < mv.range * f.scale / DRAW && o.z < (mv.crouch ? 30 : 80)) { f.hit = true; vsHit(f, o, mv.dmg, { stun: mv.stun, knock: mv.knock }); }
+        if (dx > -10 && dx < mv.range * reachK(f) + bodyX(o) && o.z < (mv.crouch ? 30 : 80)) { f.hit = true; vsHit(f, o, mv.dmg, { stun: mv.stun, knock: mv.knock }); }
       }
       if (f.t > mv.dur) vsSet(f, f.crouch ? 'crouch' : 'idle');
       break;
@@ -195,7 +207,7 @@ function vsUpdateFighter(f, dt) {
     case 'jump':
       if (f.airAtk && !f.hit) {
         const dx = (o.x - f.x) * f.face;
-        if (dx > -10 && dx < 98 * f.scale / DRAW && Math.abs(o.z - f.z) < 120) { f.hit = true; vsHit(f, o, 8, { stun: 0.38 }); }
+        if (dx > -10 && dx < 98 * reachK(f) + bodyX(o) && Math.abs(o.z - f.z) < (o.big ? 220 : 120)) { f.hit = true; vsHit(f, o, 8, { stun: 0.38 }); }
       }
       if (f.z <= 0 && f.t > 0.05) { vsSet(f, 'idle'); f.airAtk = false; f.vx = 0; Snd.tone(90, 0.06, 'square', 0.1); }
       break;
@@ -231,12 +243,12 @@ function vsUpdateSpecial(f, o, dt) {
       break;
     case 'dash':
       f.vx = f.face * (f.t < 0.42 ? 640 : 0);
-      if (!f.hit && f.t < 0.45 && Math.abs(o.x - f.x) < 70 * f.scale / DRAW && o.z < (mv.low ? 30 : 100)) { f.hit = true; vsHit(f, o, 12, { knock: true, special: true }); f.vx = -f.face * 120; f.t = Math.max(f.t, 0.42); }
+      if (!f.hit && f.t < 0.45 && Math.abs(o.x - f.x) < 70 * reachK(f) + bodyX(o) && o.z < (mv.low ? 30 : 100)) { f.hit = true; vsHit(f, o, 12, { knock: true, special: true }); f.vx = -f.face * 120; f.t = Math.max(f.t, 0.42); }
       if (f.t > 0.62) { vsSet(f, 'idle'); f.vx = 0; f.cool = 0.3; }
       break;
     case 'rise':
       if (f.t < 0.05 && f.z <= 0) { f.vz = 760; f.z = 1; f.vx = f.face * 90; }
-      if (!f.hit && Math.abs(o.x - f.x) < 85 * f.scale / DRAW && f.t < 0.5) { f.hit = true; vsHit(f, o, 13, { knock: true, special: true }); }
+      if (!f.hit && Math.abs(o.x - f.x) < 85 * reachK(f) + bodyX(o) && f.t < 0.5) { f.hit = true; vsHit(f, o, 13, { knock: true, special: true }); }
       if (f.t > 0.1 && f.z <= 0) { vsSet(f, 'idle'); f.vx = 0; f.cool = 0.45; }
       break;
     case 'slam':
@@ -267,7 +279,7 @@ function vsUpdateSuper(f, o, dt) {
   } else { // rush
     if (vs.combo) {
       const c = vs.combo; c.t += dt; c.tick -= dt;
-      f.x = clamp(o.x - f.face * 70, ARENA_L, ARENA_R); f.vx = 0; o.vx = 0;
+      f.x = clamp(o.x - f.face * (f.big || o.big ? 115 : 70), ARENA_L, ARENA_R); f.vx = 0; o.vx = 0;
       if (c.tick <= 0 && c.n < 8) {
         c.tick = 0.09; c.n++;
         o.hp -= 3.2 * (f.side === 'b' ? vs.diff.dmg : 1); o.flash = 0.08; f.meter = Math.min(100, f.meter);
@@ -278,7 +290,7 @@ function vsUpdateSuper(f, o, dt) {
       return;
     }
     f.vx = f.face * 900;
-    if (Math.abs(o.x - f.x) < 80 && o.z < 120 && o.inv <= 0 && !['down', 'getup', 'ko'].includes(o.state)) {
+    if (Math.abs(o.x - f.x) < 80 + bodyX(o) + (f.big ? 40 : 0) && o.z < 120 && o.inv <= 0 && !['down', 'getup', 'ko'].includes(o.state)) {
       if (o.blocking && o.z <= 0 && Math.sign(f.x - o.x) === o.face) { vsHit(f, o, 8, { special: true }); vsSet(f, 'idle'); f.vx = -f.face * 200; return; }
       vs.combo = { t: 0, tick: 0, n: 0 }; vsSet(o, 'hurt'); o.stun = 9; f.vx = 0; game.flash = 0.1;
     } else if (f.t > 0.5) { vsSet(f, 'idle'); f.vx = 0; f.cool = 0.5; }
@@ -389,6 +401,7 @@ function updateVs(dt) {
   game.parts = game.parts.filter((q) => q.life > 0);
 
   switch (vs.phase) {
+    case 'arrive': vsUpdateArrive(dt); return;
     case 'splash':
       if (vs.t > 2.2 || (vs.t > 0.8 && (pr.tap || pr.punch || pr.start))) { vs.phase = 'ready'; vs.t = 0; }
       return;
@@ -426,7 +439,7 @@ function updateVs(dt) {
   vsUpdateFighter(vs.p, dt);
   vsUpdateFighter(vs.b, dt);
   // keep bodies apart
-  const p = vs.p, b = vs.b, gap = 56;
+  const p = vs.p, b = vs.b, gap = p.big || b.big ? 112 : 56;
   if (Math.abs(p.x - b.x) < gap && Math.abs(p.z - b.z) < 100 && !vs.combo) {
     const push = (gap - Math.abs(p.x - b.x)) / 2, s = Math.sign(p.x - b.x) || -1;
     p.x = clamp(p.x + s * push, ARENA_L, ARENA_R); b.x = clamp(b.x - s * push, ARENA_L, ARENA_R);
@@ -435,7 +448,7 @@ function updateVs(dt) {
   for (const s of vs.shots) {
     s.t += dt; s.life -= dt; s.x += s.vx * dt;
     const o = vsOpp(s.owner);
-    if (Math.abs(o.x - s.x) < 46 && o.z < 115 && !s.done) { s.done = true; vsHit(s.owner, o, s.dmg, { knock: false, special: true, proj: true, stun: 0.45 }); }
+    if (Math.abs(o.x - s.x) < 46 + bodyX(o) && o.z < 115 && !s.done) { s.done = true; vsHit(s.owner, o, s.dmg, { knock: false, special: true, proj: true, stun: 0.45 }); }
     if (Math.random() < 0.7) game.parts.push({ x: s.x - Math.sign(s.vx) * rand(10, 40), y: FY, z: s.z + rand(-14, 14), vx: -s.vx * 0.1, vz: rand(-40, 40), life: 0.3, max: 0.3, col: s.col, size: rand(4, 9) });
   }
   // fireballs cancel each other
@@ -462,6 +475,13 @@ function vsEndRound() {
 
 function vsNext() {
   vs.quote = null;
+  if (vs.final && vs.pw >= 1) {          // Feraldon beaten: true ending
+    game.vsActive = false; game.bossDown = true; game.trueEnd = true;
+    game.level = game.bosses.length; game.state = 'ending'; game.stateT = 0; Snd.startMusic(12);
+    return;
+  }
+  if (vs.final && vs.bw >= 1) { vs.phase = 'lost'; vs.t = 0; Snd.stopMusic(); return; }
+  if (vs.pw >= 2 && !vs.final && isFinalStage()) { vsSurprise(); return; }
   if (vs.pw >= 2) {
     game.vsActive = false; game.bossDown = true;
     game.state = 'clear'; game.stateT = 0; Snd.coin();
@@ -490,7 +510,8 @@ function vsFrame(f) {
       if (mv.type === 'slam') return f.fired ? 15 : 12;
       return 15;
     case 'super': return vs.combo ? (Math.floor(vs.combo.t * 20) % 2 ? 9 : 11) : 15;
-    case 'win': return Math.floor(f.anim * 3) % 2 ? 15 : 12;
+    case 'win': return f.big ? (Math.floor(f.anim * 3) % 2 ? 15 : 0) : Math.floor(f.anim * 3) % 2 ? 15 : 12;
+    case 'arrive': return f.t < 0.55 ? 12 : f.t > 0.9 && f.t < 2.0 ? 15 : F.IDLE[Math.floor(f.anim * 6) % 4];
     default: return 0;
   }
 }
@@ -551,6 +572,7 @@ function vsDrawBg() {
 function drawVs() {
   const done = vsDrawBg();
   if (vs.phase === 'splash') { done(); return vsDrawSplash(); }
+  if (vs.phase === 'arrive') { vsDrawArrive(done); return; }
   // super freeze darkening
   if (vs.freeze > 0) { ctx.fillStyle = `rgba(0,0,20,${Math.min(0.6, vs.freeze * 1.5)})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
   // beam
@@ -615,7 +637,7 @@ function vsDrawHUD() {
   txt(CHARS[p.id].name, 74, 58, 15, '#fff', 'left');
   txt(CHARS[b.id].name, W - 74, 58, 15, '#fff', 'right');
   // round pips
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < (vs.final ? 0 : 2); i++) {
     txt(i < vs.pw ? '★' : '☆', 72 + bw - 14 - i * 24, 60, 20, '#ffde00');
     txt(i < vs.bw ? '★' : '☆', W - 72 - bw + 14 + i * 24, 60, 20, '#ffde00');
   }
@@ -679,11 +701,121 @@ function vsDrawControls() {
     ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(120, H - 120, 26, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   }
   const held = new Set(Object.values(btnTouches));
+  const boxes = [vs.p, vs.b].map((f) => { const h = 175 * f.scale, w = 70 * f.scale; return { x0: f.x - w, x1: f.x + w, y0: FY - f.z - h, y1: FY - f.z + 10 }; });
   for (const [n, bt] of Object.entries(VSBTN)) {
     const ready = n !== 'super' || vs.p.meter >= 100;
-    ctx.globalAlpha = held.has(n) ? 0.9 : ready ? 0.55 : 0.18;
+    const covers = boxes.some((q) => bt.x + bt.r > q.x0 && bt.x - bt.r < q.x1 && bt.y + bt.r > q.y0 && bt.y - bt.r < q.y1);
+    ctx.globalAlpha = held.has(n) ? 0.9 : covers ? (ready ? 0.22 : 0.1) : ready ? 0.55 : 0.18;
     ctx.fillStyle = bt.col; ctx.beginPath(); ctx.arc(bt.x, bt.y, bt.r, 0, 7); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.globalAlpha = ready ? 1 : 0.4; txt(bt.label, bt.x, bt.y + 2, n === 'super' ? 13 : bt.r * 0.75, '#fff'); ctx.globalAlpha = 1;
+    ctx.globalAlpha = covers && !held.has(n) ? 0.45 : ready ? 1 : 0.4; txt(bt.label, bt.x, bt.y + 2, n === 'super' ? 13 : bt.r * 0.75, '#fff'); ctx.globalAlpha = 1;
   }
+}
+
+
+// ================================================================ SURPRISE FINAL BOSS
+function vsMakeFinal() {
+  vs.final = true;
+  vs.diff = { react: 0.24, block: 0.1, aggr: 0.72, dmg: 0.95, spd: 145 };
+}
+
+function vsSurprise() {
+  vsMakeFinal();
+  vs.phase = 'arrive'; vs.t = 0; vs.quote = null; vs.callout = null; vs.shots = []; vs.beam = null; vs.combo = null;
+  vs.pw = 0; vs.bw = 0; vs.round = 1; vs.bolt = null; vs.struck = false; vs.roared = false; vs.warned = false;
+  game.banner = null;
+  Snd.stopMusic();
+  vsSet(vs.p, 'idle'); vs.p.vx = 0;
+}
+
+function vsRoar() {
+  Snd.noise(1.1, 0.6, 120);
+  Snd.tone(70, 1.1, 'sawtooth', 0.32, -0.4); Snd.tone(105, 0.9, 'sawtooth', 0.22, -0.5); Snd.tone(52, 1.2, 'square', 0.2, -0.3);
+}
+
+function vsUpdateArrive(dt) {
+  const t = vs.t, p = vs.p;
+  p.anim += dt; if (p.state !== 'idle') { vsUpdateFighter(p, dt); } else p.face = 1;
+  if (!vs.struck) {
+    // the ground starts to rumble
+    vsUpdateFighter(vs.b, dt);
+    game.shake = Math.min(9, 1 + t * 5);
+    if (Math.random() < 0.5) dust(rand(80, W - 80), FY);
+    if (Math.floor(t * 6) !== Math.floor((t - dt) * 6)) Snd.tone(38 + Math.random() * 10, 0.18, 'sawtooth', 0.18);
+    if (t > 0.5 && !vs.warned) { vs.warned = true; banner('WARNING!', 1.0, '#ff3030', 'SOMETHING IS COMING...'); }
+    if (t > 1.9) {
+      // LIGHTNING STRIKE — the beaten boss is blasted away and FERALDON lands in the flash
+      vs.struck = true;
+      const x = W - 250;
+      vs.bolt = { x, t: 0, seed: 1 };
+      game.flash = 0.4; game.shake = 18;
+      Snd.noise(0.6, 0.7, 60); Snd.tone(1800, 0.25, 'sawtooth', 0.2, -0.9); Snd.big();
+      for (let i = 0; i < 4; i++) spark(x + rand(-60, 60), FY, rand(10, 160), i % 2 ? '#fff' : '#7dff4a', 26);
+      dust(x, FY); dust(x - 70, FY); dust(x + 70, FY);
+      vs.b = vsFighter(FINAL_ID, 'b'); vs.b.x = x; vs.b.face = -1; vsSet(vs.b, 'arrive'); vs.b.anim = 0;
+    }
+    return;
+  }
+  const b = vs.b, ta = t - 1.9;
+  b.t += dt; b.anim += dt; b.face = p.x > b.x ? 1 : -1;
+  if (vs.bolt) { vs.bolt.t += dt; if (Math.random() < 0.5) vs.bolt.seed++; if (vs.bolt.t > 0.7) vs.bolt = null; }
+  if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 14);
+  if (ta > 0.9 && !vs.roared) { vs.roared = true; vsRoar(); game.shake = 14; vsCallout(b, 'ROOOAAARRR!'); }
+  if (ta > 1.0 && ta < 2.0) game.shake = Math.max(game.shake, 6);
+  if (ta > 2.3 && !vs.named) { vs.named = true; banner('FERALDON', 2.2, '#7dff4a', 'FINAL BOSS'); Snd.big(); }
+  if (ta > 4.6) {
+    vs.named = false;
+    vsResetRound();
+    banner('FINAL BATTLE', 1.2, '#fff', 'DEFEAT THE MUTANT!');
+    vs.rb = true;
+    Snd.startMusic(THEMES[game.bossId].key);
+  }
+}
+
+function vsDrawBolt(bolt) {
+  const r = seeded(bolt.seed), x = bolt.x, a = Math.max(0, 1 - bolt.t / 0.7);
+  const pts = []; let px = x + (r() - 0.5) * 120;
+  for (let y = -10; y < FY; y += 34) { pts.push([px, y]); px += (r() - 0.5) * 70; px = px * 0.8 + x * 0.2; }
+  pts.push([x, FY - 4]);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+  for (const [w, c] of [[26, 'rgba(125,255,74,0.35)'], [12, '#c8ffb0'], [4, '#fff']]) {
+    ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.beginPath();
+    pts.forEach(([X, Y], i) => (i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y))); ctx.stroke();
+  }
+  // a couple of forks
+  for (let k = 0; k < 2; k++) {
+    const st = pts[3 + k * 4] || pts[2]; let [fx, fy] = st;
+    ctx.strokeStyle = '#e6ffd8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(fx, fy);
+    for (let i = 0; i < 4; i++) { fx += (k ? 1 : -1) * (14 + r() * 26); fy += 22 + r() * 18; ctx.lineTo(fx, fy); }
+    ctx.stroke();
+  }
+  const g = ctx.createRadialGradient(x, FY, 5, x, FY, 220);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.3, 'rgba(125,255,74,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, FY, 240, 70, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+function vsDrawArrive(done) {
+  const t = vs.t;
+  // the sky darkens as the storm builds
+  const dark = Math.min(0.55, t * 0.3);
+  ctx.fillStyle = `rgba(5,0,20,${dark})`; ctx.fillRect(-20, -20, W + 40, H + 40);
+  if (vs.struck) {
+    const b = vs.b;
+    // green mutant glow
+    const s = b.scale, gy = FY - 120 * s;
+    const g = ctx.createRadialGradient(b.x, gy, 10, b.x, gy, 260);
+    g.addColorStop(0, 'rgba(125,255,74,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(b.x - 300, gy - 300, 600, 600); ctx.restore();
+    // scorch mark
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(vs.bolt ? vs.bolt.x : b.x, FY + 4, 150, 22, 0, 0, 7); ctx.fill();
+  }
+  [vs.b, vs.p].forEach(vsDrawFighter);
+  if (vs.bolt) vsDrawBolt(vs.bolt);
+  drawParts(0);
+  done();
+  if (game.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, game.flash * 3)})`; ctx.fillRect(0, 0, W, H); }
+  // red warning flashes while it rumbles
+  if (!vs.struck && Math.floor(t * 4) % 2 === 0) { ctx.fillStyle = 'rgba(255,0,0,0.12)'; ctx.fillRect(0, 0, W, H); }
+  vsDrawHUD();
 }
