@@ -174,15 +174,22 @@ const MENU = {
 };
 function menuRects(kind) { const it = MENU[kind]; return it.map((m, i) => ({ ...m, x: W / 2 - 150, y: kind === 'ending' ? H - 78 : H / 2 + 10 + i * 72 - (it.length > 2 ? 40 : 0), w: 300, h: 58 })); }
 function menuHit(kind) {
-  if (!input.pressed.tap) return null;
+  const pr = input.pressed, n = MENU[kind].length;
+  if (game.menuKind !== kind) { game.menuKind = kind; game.menuSel = 0; }
+  if (pr.up) { game.menuSel = (game.menuSel + n - 1) % n; Snd.select(); }
+  if (pr.down) { game.menuSel = (game.menuSel + 1) % n; Snd.select(); }
+  if (pr.punch || pr.start) return MENU[kind][game.menuSel].id;
+  if (!pr.tap) return null;
   for (const r of menuRects(kind)) if (input.tapX >= r.x && input.tapX <= r.x + r.w && input.tapY >= r.y && input.tapY <= r.y + r.h) return r.id;
   return null;
 }
 function drawMenu(kind) {
-  for (const r of menuRects(kind)) {
-    ctx.fillStyle = r.col; rrect(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
+  menuRects(kind).forEach((r, i) => {
+    const on = game.menuKind === kind && game.menuSel === i;
+    ctx.fillStyle = r.col; rrect(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.lineWidth = on ? 8 : 4; ctx.strokeStyle = on ? '#ffe600' : '#fff'; ctx.stroke();
+    if (on) txt('▶', r.x - 26, r.y + r.h / 2 + 2, 28, '#ffe600');
     txt(r.label, r.x + r.w / 2, r.y + r.h / 2 + 2, 26, '#fff');
-  }
+  });
 }
 function goMenu() { Snd.stopMusic(); game.player = null; game.state = 'title'; game.stateT = 0; }
 function restartStage() { game.lives = Math.max(game.lives, 3); game.player = null; startLevel(); }
@@ -238,8 +245,44 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { input.keys[e.code] = false; });
 
+// Bluetooth / USB controllers (PS4, PS5, Xbox) via the standard Gamepad mapping
+const PADMAP = { 0: 'punch', 1: 'kick', 2: 'jump', 3: 'special', 9: 'pause', 8: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const padPrev = {};
+input.pad = false;
+function readPad() {
+  let mx = 0, my = 0, any = false;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of pads) {
+    if (!gp) continue;
+    any = true;
+    const prev = padPrev[gp.index] || (padPrev[gp.index] = {});
+    gp.buttons.forEach((b, i) => {
+      const down = b.pressed || b.value > 0.5;
+      if (down && !prev[i]) {
+        Snd.init();
+        if (PADMAP[i]) press(PADMAP[i]);
+        if (i === 9) press('start');
+      }
+      prev[i] = down;
+    });
+    // analog stick with deadzone, plus D-pad
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    if (Math.abs(ax) > 0.25) mx += ax;
+    if (Math.abs(ay) > 0.25) my += ay;
+    // stick flicks also act as left/right/up/down presses for menus
+    const dir = Math.abs(ax) > 0.6 ? (ax < 0 ? 'left' : 'right') : Math.abs(ay) > 0.6 ? (ay < 0 ? 'up' : 'down') : null;
+    if (dir && prev.dir !== dir) press(dir);
+    prev.dir = dir;
+    const b = gp.buttons;
+    if (b[14] && b[14].pressed) mx -= 1; if (b[15] && b[15].pressed) mx += 1;
+    if (b[12] && b[12].pressed) my -= 1; if (b[13] && b[13].pressed) my += 1;
+  }
+  input.pad = any;
+  return [Math.max(-1, Math.min(1, mx)), Math.max(-1, Math.min(1, my))];
+}
+
 function readMove() {
-  let mx = 0, my = 0;
+  let [mx, my] = input.padAxes || [0, 0];
   const k = input.keys;
   if (k.ArrowLeft || k.KeyA) mx -= 1; if (k.ArrowRight || k.KeyD) mx += 1;
   if (k.ArrowUp || k.KeyW) my -= 1; if (k.ArrowDown || k.KeyS) my += 1;
@@ -485,7 +528,7 @@ function onDeath(f) {
   } else {
     Snd.ko(); game.lives--;
     if (game.lives > 0) { setTimeout(() => respawn(), 1300); }
-    else { setTimeout(() => { game.state = 'over'; game.stateT = 0; Snd.stopMusic(); }, 1600); }
+    else { setTimeout(() => { game.state = 'over'; game.stateT = 0; game.menuKind = null; Snd.stopMusic(); }, 1600); }
   }
 }
 
@@ -617,6 +660,7 @@ function updateLevel(dt) {
 
 // ---------------------------------------------------------------- main update
 function update(dt) {
+  input.padAxes = readPad();
   const pr = input.pressed;
   if (pr.mute) { Snd.on = !Snd.on; }
   game.stateT += dt;
@@ -631,11 +675,11 @@ function update(dt) {
   else if (game.state === 'intro') {
     if (game.stateT > 2.6 || (game.stateT > 0.6 && (pr.tap || pr.start || pr.punch))) { game.state = 'play'; game.stateT = 0; game.started = false; game.goShown = false; }
   } else if (game.state === 'play') {
-    if (pr.pause) { game.state = 'pause'; Snd.stopMusic(); }
+    if (pr.pause) { game.state = 'pause'; game.menuKind = null; Snd.stopMusic(); }
     else updatePlay(dt);
   } else if (game.state === 'pause') {
     const m = menuHit('pause');
-    if (m === 'resume' || pr.pause || pr.start) { game.state = 'play'; Snd.startMusic(THEMES[game.bossId].key); }
+    if (m === 'resume' || pr.pause) { game.state = 'play'; Snd.startMusic(THEMES[game.bossId].key); }
     else if (m === 'restart') restartStage();
     else if (m === 'menu') goMenu();
   } else if (game.state === 'clear') {
@@ -646,10 +690,10 @@ function update(dt) {
     }
   } else if (game.state === 'over') {
     const m = game.stateT > 1.0 ? menuHit('over') : null;
-    if (m === 'restart' || (game.stateT > 1.2 && (pr.start || pr.punch))) { game.score = Math.floor(game.score / 2); restartStage(); }
+    if (m === 'restart') { game.score = Math.floor(game.score / 2); restartStage(); }
     else if (m === 'menu') goMenu();
   } else if (game.state === 'ending') {
-    if (game.stateT > 3 && (menuHit('ending') || pr.start)) goMenu();
+    if (game.stateT > 3 && menuHit('ending')) goMenu();
   }
   input.pressed = {};
 }
@@ -859,7 +903,8 @@ function drawHUD() {
 function drawControls() {
   if (!touchUsed) {
     ctx.globalAlpha = 0.75;
-    txt('Move: ←↑↓→   Punch: J   Kick: K   Jump: Space   Special: L   Pause: P', W / 2, H - 16, 13, '#fff');
+    txt(input.pad ? 'Controller: Move: stick / D-pad   Punch: ✕   Kick: ○   Jump: □   Special: △   Pause: Options'
+      : 'Move: ←↑↓→   Punch: J   Kick: K   Jump: Space   Special: L   Pause: P', W / 2, H - 16, 13, '#fff');
     ctx.globalAlpha = 1; return;
   }
   // joystick
