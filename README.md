@@ -19,3 +19,7 @@ Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani-v3/
 ## Imaani's Woodland (v4)
 In `imaani-v4/index.html` (one self-contained file): a calm, low-stimulation EYFS Reception game with a woodland map and 10 mini-games (tracing, phonics, subitising, blending, number bonds, word chains, number sequences, sentences, word writing), each with 3 adaptive tiers. v1–v3 are unchanged.
 Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani-v4/
+
+## Imaani's Woodland v5 (harder)
+In `imaani-v5/`: v4 with the original Ladybug as a larger hero, a 4th level in every game (digraphs/trigraphs, 4-sound words, take-away, counting in 5s and 10s, full sentences, 5-letter dictation) and play starting at level 2. v4 unchanged.
+Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani-v5/
