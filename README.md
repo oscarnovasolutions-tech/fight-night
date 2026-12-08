@@ -7,3 +7,7 @@ Controls: drag on the left half to move, and tap the P / K / J / ★ buttons. On
 ## Ladybug's Big Day (learning game)
 A separate learning game for little ones lives in `ladybug/`: colours, counting, letters, shapes, bubble popping and a birthday cake.
 Play: https://oscarnovasolutions-tech.github.io/fight-night/ladybug/ — add `?name=Name&age=4` to personalise it.
+
+## Imaani's Ladybug Adventure (v2)
+In `imaani/`: v2 of the learning game, with levels, phonics (Sounds), Bug Run, Memory, a Ladybug jigsaw and music. v1 stays in `ladybug/`.
+Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani/ — ⚙️ on the title screen picks the voice and resets progress.
