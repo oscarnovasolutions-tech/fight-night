@@ -11,3 +11,7 @@ Play: https://oscarnovasolutions-tech.github.io/fight-night/ladybug/ — add `?n
 ## Imaani's Ladybug Adventure (v2)
 In `imaani/`: v2 of the learning game, with levels, phonics (Sounds), Bug Run, Memory, a Ladybug jigsaw and music. v1 stays in `ladybug/`.
 Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani/ — ⚙️ on the title screen picks the voice and resets progress.
+
+## Imaani's Ladybug Adventure v3
+In `imaani-v3/`: v2 plus the Sparkle Squad (Starla, Rosie, Luna, Pip: original pop-star kids drawn in SVG, `squad.js`) who cheer Imaani on, and a Makeover studio (hair, make-up, outfits, accessories). v2 in `imaani/` is unchanged.
+Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani-v3/
