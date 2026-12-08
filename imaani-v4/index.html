@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Imaani's Woodland">
+<meta name="theme-color" content="#e9e2cf">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Imaani's Woodland</title>
+<!--
+  Imaani's Woodland (v4) — a calm, low-stimulation early-learning game (EYFS Reception, age 4–5).
+  One self-contained file: no libraries, no network. Works in Safari (iPad) and Silk/Chrome (Fire tablet).
+  Mechanics: Tap-to-Select, Drag-and-Drop, Continuous Tracing. 3 adaptive tiers per game. No timers, no game over.
+  To add or change a game: see GAMES near the bottom, each entry is { id, icon, guide, name, round(tier) }.
+-->
+<style>
+:root{
+  --cream:#f4ecdc; --paper:#fbf7ee; --sage:#a9b99b; --moss:#7d9471; --deep:#56684d;
+  --bark:#8a6a50; --barkd:#5e4636; --terra:#c47a5a; --yellow:#e9d38f; --red:#b8524a; --sky:#dfe7dc;
+  --ink:#4a3b30; --dew:#cfe3e6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--cream);color:var(--ink);
+  font-family:"Avenir Next","Nunito","Quicksand","Trebuchet MS",system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+button{font-family:inherit;border:none;background:none;padding:0;cursor:pointer;color:inherit}
+.emo{filter:saturate(.55) sepia(.12)}
+#bg{position:fixed;inset:0;z-index:0;background:linear-gradient(#e6ecdf,#f4ecdc 55%,#e9dfc6)}
+#bg svg{position:absolute;left:0;bottom:0;width:100%;height:42%}
+#stage{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:13vmin 3vmin 4vmin}
+.top{position:fixed;top:calc(env(safe-area-inset-top) + 2vmin);left:2.5vmin;right:2.5vmin;display:flex;justify-content:space-between;align-items:center;z-index:8;pointer-events:none}
+.top>*{pointer-events:auto}
+.rbtn{width:11vmin;height:11vmin;border-radius:50%;background:var(--paper);box-shadow:0 .7vmin 0 rgba(94,70,54,.18);display:flex;align-items:center;justify-content:center;font-size:5.6vmin}
+.rbtn:active{transform:translateY(.5vmin);box-shadow:0 .2vmin 0 rgba(94,70,54,.18)}
+.acorns{display:flex;gap:1.4vmin;background:rgba(251,247,238,.8);padding:1.2vmin 2.4vmin;border-radius:6vmin}
+.acorns svg{width:5vmin;height:5vmin;transition:opacity .6s}
+.acorns .off{opacity:.25}
+
+/* characters */
+#guide{position:fixed;left:2vmin;bottom:2vmin;z-index:6;width:19vmin;pointer-events:none;transition:transform .6s}
+#guide svg{width:100%;display:block}
+#guide.talk svg{animation:nod 1.4s ease-in-out}
+@keyframes nod{30%{transform:rotate(-3deg)}60%{transform:rotate(2deg)}}
+#lady{position:fixed;z-index:7;width:12vmin;height:12vmin;left:calc(100% - 15vmin);top:calc(100% - 15vmin);transition:left .9s ease-in-out,top .9s ease-in-out;pointer-events:none}
+#lady svg{width:100%;height:100%}
+#lady.hop svg{animation:hop .8s ease-out}
+@keyframes hop{35%{transform:translateY(-3vmin) rotate(-6deg)}70%{transform:translateY(0) rotate(3deg)}}
+.blink{animation:blink 5s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+
+/* generic cards */
+.prompt{display:flex;align-items:center;justify-content:center;gap:3vmin;margin-bottom:3vmin;min-height:14vmin}
+.row{display:flex;gap:3.5vmin;justify-content:center;align-items:center;flex-wrap:wrap}
+.card{min-width:19vmin;height:19vmin;padding:0 2vmin;border-radius:4vmin;background:var(--paper);box-shadow:0 1vmin 0 rgba(94,70,54,.16);display:flex;align-items:center;justify-content:center;font-size:11vmin;font-weight:700;color:var(--barkd);touch-action:none;transition:transform .5s ease,background .6s}
+.card.sm{min-width:15vmin;height:15vmin;font-size:8vmin}
+.card.good{background:#dfe8d2}
+.wob{animation:wob .7s ease-in-out}
+@keyframes wob{20%{transform:rotate(-5deg)}45%{transform:rotate(4deg)}70%{transform:rotate(-2deg)}}
+.dragging{z-index:50;transition:none !important;box-shadow:0 2vmin 1vmin rgba(94,70,54,.2)}
+.slot{min-width:17vmin;height:17vmin;border-radius:4vmin;border:.6vmin dashed var(--bark);background:rgba(251,247,238,.5);display:flex;align-items:center;justify-content:center;font-size:9vmin;font-weight:700;color:var(--barkd);transition:background .6s}
+.slot.glow{background:rgba(233,211,143,.55)}
+.slot.filled{border-style:solid;border-color:var(--moss);background:#dfe8d2}
+.pic{font-size:14vmin;line-height:1}
+.letters{font-size:12vmin;font-weight:700;letter-spacing:1vmin;color:var(--barkd)}
+.acorn{width:20vmin;height:22vmin;position:relative;display:flex;align-items:flex-end;justify-content:center;touch-action:none;transition:transform .5s ease}
+.acorn svg{position:absolute;inset:0;width:100%;height:100%}
+.acorn span{position:relative;font-size:8vmin;font-weight:700;color:var(--barkd);margin-bottom:4.2vmin}
+.basket{width:30vmin;height:18vmin}
+canvas.trace{touch-action:none;display:block;border-radius:4vmin;background:rgba(251,247,238,.65);box-shadow:inset 0 0 0 .5vmin rgba(125,148,113,.25)}
+.tray{display:flex;gap:2vmin;flex-wrap:wrap;justify-content:center;margin-top:3vmin;min-height:16vmin}
+.stone{width:15vmin;height:12vmin;border-radius:50%;background:#cfc6b4;box-shadow:inset 0 -1vmin 0 rgba(0,0,0,.1),0 .6vmin 0 rgba(94,70,54,.15);display:flex;align-items:center;justify-content:center;font-size:6.5vmin;font-weight:700;color:var(--barkd)}
+.stone.gap{background:transparent;border:.5vmin dashed var(--bark);box-shadow:none}
+.stone.gap.glow{background:rgba(233,211,143,.45)}
+.pebble{min-width:16vmin;height:11vmin;padding:0 3vmin;border-radius:6vmin;background:#d8d2c4;box-shadow:inset 0 -.8vmin 0 rgba(0,0,0,.08),0 .7vmin 0 rgba(94,70,54,.15);display:flex;align-items:center;justify-content:center;font-size:6.5vmin;font-weight:700;color:var(--barkd);touch-action:none;transition:transform .5s ease}
+.pslot{min-width:18vmin;height:12vmin;border-radius:6vmin;border:.5vmin dashed var(--bark);display:flex;align-items:center;justify-content:center}
+.frame{display:grid;gap:1.4vmin;padding:2vmin;background:#9c7a5c;border-radius:4vmin;box-shadow:inset 0 0 0 1vmin #7b5d45}
+.cell{width:10vmin;height:10vmin;border-radius:50%;background:#5e4636;display:flex;align-items:center;justify-content:center}
+.cell svg{width:85%;height:85%}
+.seg{width:15vmin;height:15vmin;border-radius:50%;background:#b7c79f;box-shadow:inset 0 -1vmin 0 rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;font-size:8vmin;font-weight:700;color:var(--deep);margin-left:-2vmin}
+.seg.head{background:#9fb487}
+.seg.hl{background:var(--yellow);color:var(--barkd)}
+.plank{width:16vmin;height:16vmin;border-radius:2vmin;background:#a9825f;box-shadow:inset 0 -1.2vmin 0 rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;font-size:9vmin;font-weight:700;color:var(--cream);touch-action:none;transition:transform .5s,background .5s}
+.plank.on{background:#c69a6e}
+.plankslot{width:16vmin;height:16vmin;border-radius:2vmin;border:.5vmin dashed var(--bark)}
+.bush{position:relative;width:56vmin;height:40vmin}
+.bush svg{position:absolute;inset:0;width:100%;height:100%}
+.leafcover{transition:opacity 1.2s ease}
+.peek{margin-top:2vmin}
+.fade{animation:fadein .6s ease}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.falling{position:fixed;top:-6vmin;z-index:9;font-size:5vmin;pointer-events:none;animation:fall linear forwards;filter:saturate(.6)}
+@keyframes fall{to{transform:translate(8vmin,110vh) rotate(220deg)}}
+.arrow{position:absolute;pointer-events:none;font-size:7vmin;animation:point 1.6s ease-in-out infinite;filter:saturate(.5)}
+@keyframes point{50%{transform:translate(1.5vmin,1.5vmin)}}
+
+/* hub map */
+.map{position:fixed;inset:0;z-index:2}
+.map svg.paths{position:absolute;inset:0;width:100%;height:100%}
+.stop{position:absolute;width:15vmin;height:15vmin;margin:-7.5vmin 0 0 -7.5vmin;border-radius:50%;background:var(--paper);box-shadow:0 1vmin 0 rgba(94,70,54,.2),0 0 0 .8vmin rgba(169,185,155,.6);display:flex;align-items:center;justify-content:center;font-size:8vmin}
+.stop:active{transform:translateY(.6vmin)}
+.stop .tier{position:absolute;bottom:-4.2vmin;display:flex;gap:.6vmin}
+.stop .tier i{width:2.2vmin;height:2.2vmin;border-radius:50% 0;background:var(--sage);opacity:.35;transform:rotate(45deg)}
+.stop .tier i.on{opacity:1;background:var(--moss)}
+.title{position:fixed;top:3vmin;left:0;right:0;text-align:center;font-size:5vmin;font-weight:700;color:var(--deep);z-index:3;pointer-events:none;opacity:.9}
+.panel{position:fixed;inset:5vmin;z-index:60;background:var(--paper);border-radius:4vmin;padding:3vmin;overflow:auto;font-size:3.2vmin;box-shadow:0 0 0 100vmax rgba(74,59,48,.35)}
+.panel h2{margin:0 0 2vmin;font-size:4.4vmin}
+.panel .r{display:flex;align-items:center;gap:2vmin;padding:1vmin 0;border-bottom:1px solid #eadfca}
+.panel .r .n{flex:1}
+.panel button.b{padding:1.2vmin 2.4vmin;border-radius:2vmin;background:#eadfca;font-size:3vmin}
+.panel button.b.sel{background:var(--sage);color:#fff}
+.start{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(#e6ecdf,#f4ecdc);gap:3vmin}
+.start h1{margin:0;font-size:8vmin;color:var(--deep);font-weight:700;text-align:center;line-height:1.1}
+.start .go{width:24vmin;height:24vmin;border-radius:50%;background:var(--sage);box-shadow:0 1.4vmin 0 var(--moss);font-size:11vmin;color:var(--paper);display:flex;align-items:center;justify-content:center}
+.start .lb{width:26vmin}
+</style>
+</head>
+<body>
+<div id="bg"><svg viewBox="0 0 100 40" preserveAspectRatio="none">
+  <path d="M0 22 Q15 12 30 20 T60 18 T100 16 V40 H0Z" fill="#cdd6bf"/>
+  <path d="M0 30 Q20 22 40 28 T80 26 T100 27 V40 H0Z" fill="#b9c6a8"/>
+  <path d="M0 36 Q25 32 50 35 T100 34 V40 H0Z" fill="#a9b99b"/>
+</svg></div>
+<div id="stage"></div>
+<div id="guide"></div>
+<div id="lady"></div>
+<script>
+'use strict';
+/* =========================================================
+   Basics
+   ========================================================= */
+const NAME = new URLSearchParams(location.search).get('name') || 'Imaani';
+const $stage = document.getElementById('stage');
+const $guide = document.getElementById('guide');
+const $lady = document.getElementById('lady');
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
+const emo = e => `<span class="emo">${e}</span>`;
+function onTap(e, fn) {
+  let t = 0;
+  e.addEventListener('pointerdown', ev => { ev.preventDefault(); const now = Date.now(); if (now - t < 300) return; t = now; fn(ev); });
+}
+const KEY = 'imaani-v4';
+const store = {
+  all() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } },
+  get(k, d) { const v = store.all()[k]; return v == null ? d : v; },
+  set(k, v) { const s = store.all(); s[k] = v; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} },
+};
+
+/* ---------- gentle sound (Web Audio) ---------- */
+let ac = null;
+function audio() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(f, t0, dur, vol = 0.08, type = 'sine') {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const chime = {
+  good() { [659, 784, 988].forEach((f, i) => tone(f, i * 0.12, 0.9, 0.07)); },
+  soft() { tone(523, 0, 0.5, 0.05); },
+  drop(n = 0) { tone(880 + n * 60, 0, 0.35, 0.045); },
+  nudge() { tone(392, 0, 0.35, 0.04); tone(349, 0.18, 0.45, 0.035); },     // gentle, never a buzzer
+  set() { [523, 659, 784, 1047, 784].forEach((f, i) => tone(f, i * 0.18, 1.1, 0.06)); },
+  tick() { tone(1046, 0, 0.12, 0.03); },
+};
+
+/* ---------- voice (female English preferred, chosen in ⚙️) ---------- */
+const FEMALE = /female|woman|samantha|karen|moira|tessa|fiona|serena|kate|martha|susan|victoria|allison|ava|zoe|libby|sonia|hazel|emma|amy|joanna|salli|kimberly|ivy|kendra|aria|jenny|catherine|stephanie|flo|shelley|sandy|x-gba|x-gbc|x-gbg|x-sfg|x-iob|x-iog|x-tpc|x-tpf|uk english female/i;
+const MALE = /\bmale\b|daniel|arthur|oliver|rishi|fred|alex\b|\btom\b|aaron|gordon|reed|rocko|eddy|grandpa|ralph|albert|x-gbb|x-gbd|x-iol|x-iom|x-tpd|david|george|ryan|guy|thomas|brian|matthew|joey|justin|russell/i;
+let voices = [], voice = null;
+function loadVoice() {
+  if (!('speechSynthesis' in window)) return;
+  voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+  const saved = store.get('voice', '');
+  const score = v => (FEMALE.test(v.name) ? 10 : 0) - (MALE.test(v.name) ? 20 : 0) + (/en-GB/i.test(v.lang) ? 3 : 0) + (v.localService ? 1 : 0);
+  voice = voices.find(v => v.name === saved) || voices.slice().sort((a, b) => score(b) - score(a))[0] || null;
+}
+if ('speechSynthesis' in window) { loadVoice(); speechSynthesis.onvoiceschanged = loadVoice; }
+function say(text, o = {}) {
+  if (!('speechSynthesis' in window) || !text) return Promise.resolve();
+  return new Promise(res => {
+    try {
+      if (!o.queue) speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
+      u.rate = o.rate || 0.82; u.pitch = voice && FEMALE.test(voice.name) ? 1.08 : 1.3;
+      u.onend = res; u.onerror = res; setTimeout(res, 300 + text.length * 120);
+      speechSynthesis.speak(u);
+      $guide.classList.remove('talk'); void $guide.offsetWidth; $guide.classList.add('talk');
+    } catch (e) { res(); }
+  });
+}
+// phoneme helpers: TTS reads these spellings close to the pure sound; always paired with a keyword
+const PH = {
+  s: ['sss', 'sun', '☀️'], a: ['a', 'apple', '🍎'], t: ['t', 'tiger', '🐯'], p: ['p', 'pig', '🐷'], i: ['i', 'insect', '🐞'],
+  n: ['nnn', 'nose', '👃'], m: ['mmm', 'moon', '🌙'], d: ['d', 'dog', '🐶'], g: ['g', 'goat', '🐐'], o: ['o', 'octopus', '🐙'],
+  c: ['k', 'cat', '🐱'], k: ['k', 'king', '👑'], e: ['e', 'egg', '🥚'], u: ['u', 'umbrella', '☂️'], r: ['rrr', 'rabbit', '🐰'],
+  h: ['h', 'hat', '🎩'], b: ['b', 'ball', '⚽'], f: ['fff', 'fish', '🐟'], l: ['lll', 'lion', '🦁'],
+  sh: ['shh', 'ship', '🚢'], ch: ['ch', 'cheese', '🧀'], th: ['th', 'thumb', '👍'], ng: ['ng', 'ring', '💍'],
+};
+const sound = g => (PH[g] ? PH[g][0] : g);
+const sayPh = g => say(`${PH[g][0]}... as in ${PH[g][1]}`);
+
+/* =========================================================
+   Characters (drawn as soft SVG)
+   ========================================================= */
+const LADY = `<svg viewBox="0 0 100 100"><g>
+  <line x1="40" y1="22" x2="32" y2="8" stroke="#4a3b30" stroke-width="3" stroke-linecap="round"/><line x1="60" y1="22" x2="68" y2="8" stroke="#4a3b30" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="32" cy="8" r="4" fill="#4a3b30"/><circle cx="68" cy="8" r="4" fill="#4a3b30"/>
+  <ellipse cx="50" cy="62" rx="36" ry="32" fill="#b8524a"/>
+  <path d="M50 30 V94" stroke="#7d3a34" stroke-width="2.5"/>
+  <circle cx="34" cy="58" r="6" fill="#4a3b30"/><circle cx="66" cy="58" r="6" fill="#4a3b30"/><circle cx="38" cy="78" r="5" fill="#4a3b30"/><circle cx="62" cy="78" r="5" fill="#4a3b30"/>
+  <ellipse cx="50" cy="32" rx="22" ry="17" fill="#f4ecdc" stroke="#4a3b30" stroke-width="2.5"/>
+  <g class="blink" style="transform-origin:50px 30px"><ellipse cx="42" cy="30" rx="3.2" ry="4" fill="#4a3b30"/><ellipse cx="58" cy="30" rx="3.2" ry="4" fill="#4a3b30"/></g>
+  <circle cx="35" cy="37" r="3.5" fill="#e2a28f" opacity=".7"/><circle cx="65" cy="37" r="3.5" fill="#e2a28f" opacity=".7"/>
+  <path d="M44 38 Q50 44 56 38" stroke="#4a3b30" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+</g></svg>`;
+const OWL = `<svg viewBox="0 0 100 110"><g>
+  <path d="M20 40 L26 14 L40 30 Q50 26 60 30 L74 14 L80 40 Q90 78 50 102 Q10 78 20 40Z" fill="#8a6a50"/>
+  <ellipse cx="50" cy="74" rx="20" ry="22" fill="#e8dcc2"/>
+  <path d="M38 66 q4 4 8 0 M54 66 q4 4 8 0 M42 78 q4 4 8 0 M50 78 q4 4 8 0" stroke="#c9b48f" stroke-width="2" fill="none"/>
+  <circle cx="37" cy="44" r="13" fill="#f4ecdc"/><circle cx="63" cy="44" r="13" fill="#f4ecdc"/>
+  <g class="blink" style="transform-origin:50px 44px"><circle cx="37" cy="45" r="6" fill="#4a3b30"/><circle cx="63" cy="45" r="6" fill="#4a3b30"/><circle cx="39" cy="43" r="2" fill="#fff"/><circle cx="65" cy="43" r="2" fill="#fff"/></g>
+  <path d="M46 54 L50 62 L54 54Z" fill="#e9d38f"/>
+  <path d="M38 102 l-3 6 M44 103 l0 6 M56 103 l0 6 M62 102 l3 6" stroke="#c47a5a" stroke-width="3" stroke-linecap="round"/>
+  <path d="M30 22 l12 6 l-14 4 Z" fill="#5e4636" opacity=".0"/>
+  <rect x="31" y="18" width="38" height="5" rx="2" fill="#56684d" opacity=".0"/>
+</g></svg>`;
+const SQUIRREL = `<svg viewBox="0 0 110 110"><g>
+  <path d="M70 100 Q108 96 100 56 Q96 30 78 22 Q96 40 84 60 Q74 76 86 92Z" fill="#c47a5a"/>
+  <path d="M76 30 Q92 40 86 58" stroke="#d9a084" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="48" cy="76" rx="24" ry="26" fill="#c47a5a"/>
+  <ellipse cx="46" cy="82" rx="13" ry="16" fill="#efd9c3"/>
+  <circle cx="44" cy="40" r="20" fill="#c47a5a"/>
+  <path d="M30 26 L28 10 L40 22Z M52 22 L60 8 L60 26Z" fill="#a8613f"/>
+  <ellipse cx="34" cy="48" rx="8" ry="6" fill="#efd9c3"/>
+  <g class="blink" style="transform-origin:44px 38px"><circle cx="38" cy="37" r="4" fill="#4a3b30"/><circle cx="54" cy="37" r="4" fill="#4a3b30"/><circle cx="39" cy="35.6" r="1.4" fill="#fff"/><circle cx="55" cy="35.6" r="1.4" fill="#fff"/></g>
+  <circle cx="30" cy="46" r="2.6" fill="#4a3b30"/>
+  <path d="M34 52 Q40 56 45 51" stroke="#4a3b30" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <g transform="translate(46 66)">${'' }<ellipse cx="0" cy="4" rx="7" ry="8" fill="#8a6a50"/><path d="M-8 -1 Q0 -9 8 -1Z" fill="#5e4636"/></g>
+  <ellipse cx="36" cy="102" rx="9" ry="4" fill="#a8613f"/><ellipse cx="58" cy="102" rx="9" ry="4" fill="#a8613f"/>
+</g></svg>`;
+const ACORN = (cap = '#8a6a50', nut = '#c9a37a') => `<svg viewBox="0 0 100 110"><path d="M50 12 v-8" stroke="#5e4636" stroke-width="5" stroke-linecap="round"/><path d="M14 40 Q14 14 50 12 Q86 14 86 40Z" fill="${cap}"/><path d="M18 38 Q50 30 82 38" stroke="#6f5440" stroke-width="2" fill="none"/><path d="M20 40 Q20 90 50 104 Q80 90 80 40Z" fill="${nut}"/></svg>`;
+const BERRY = (x, y, r = 6) => `<g><circle cx="${x}" cy="${y}" r="${r}" fill="#8e4a5c"/><circle cx="${x - r * .35}" cy="${y - r * .35}" r="${r * .3}" fill="#c98ea0" opacity=".7"/></g>`;
+$lady.innerHTML = LADY;
+function guide(kind) {
+  $guide.innerHTML = kind === 'owl' ? OWL : kind === 'squirrel' ? SQUIRREL : '';
+  $guide.style.display = kind ? 'block' : 'none';
+}
+function ladyHome() { $lady.style.left = 'calc(100% - 15vmin)'; $lady.style.top = 'calc(100% - 15vmin)'; }
+function ladyTo(node) {
+  const r = node.getBoundingClientRect();
+  $lady.style.left = r.left + r.width / 2 - $lady.offsetWidth / 2 + 'px';
+  $lady.style.top = r.top - $lady.offsetHeight * 0.6 + 'px';
+}
+function ladyHop() { $lady.classList.remove('hop'); void $lady.offsetWidth; $lady.classList.add('hop'); }
+function leaves(n = 10) {
+  for (let i = 0; i < n; i++) {
+    const l = el('div', 'falling', pick(['🍃', '🍂', '🌼']));
+    l.style.left = Math.random() * 100 + 'vw'; l.style.animationDuration = 5 + Math.random() * 3 + 's'; l.style.animationDelay = Math.random() * 1.5 + 's';
+    document.body.appendChild(l); setTimeout(() => l.remove(), 10000);
+  }
+}
+
+/* =========================================================
+   Interaction helpers: tap-to-select and drag-and-drop
+   ========================================================= */
+let life = 0;               // bumps when leaving a game, so old rounds stop quietly
+const alive = id => id === life;
+const PRAISE = ['Well done!', 'Lovely!', 'Brilliant!', 'You did it!', `Good job, ${NAME}!`, 'Wonderful!', 'Super!'];
+function wobble(n) { n.classList.remove('wob'); void n.offsetWidth; n.classList.add('wob'); }
+
+// Tap one of `items` [{node, ok}]; wrong taps wobble and repeat the clue. Resolves with firstTry.
+function tapChoice(items, clue) {
+  const id = life;
+  return new Promise(res => {
+    let first = true, done = false;
+    items.forEach(it => onTap(it.node, async () => {
+      if (done || !alive(id)) return;
+      audio();
+      if (it.ok) {
+        done = true; it.node.classList.add('good'); chime.good(); ladyTo(it.node); ladyHop();
+        await say(pick(PRAISE)); await wait(500); res(first);
+      } else { first = false; wobble(it.node); chime.nudge(); clue && clue(); }
+    }));
+  });
+}
+// Make node draggable; on release over a target whose accept(node) is true, call onDrop(target). Else it glides back.
+function draggable(node, targets, onDrop, onWrong) {
+  let sx = 0, sy = 0, on = false;
+  node.style.touchAction = 'none';
+  node.addEventListener('pointerdown', e => {
+    if (node.dataset.locked) return;
+    e.preventDefault(); audio(); on = true; sx = e.clientX; sy = e.clientY;
+    try { node.setPointerCapture(e.pointerId); } catch (er) {}
+    node.classList.add('dragging'); chime.tick();
+    targets().forEach(t => t.el.classList.add('glow'));
+  });
+  node.addEventListener('pointermove', e => { if (on) node.style.transform = `translate(${e.clientX - sx}px,${e.clientY - sy}px) scale(1.06)`; });
+  const end = e => {
+    if (!on) return; on = false;
+    node.classList.remove('dragging');
+    targets().forEach(t => t.el.classList.remove('glow'));
+    const r = node.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const hit = targets().find(t => { const q = t.el.getBoundingClientRect(); return cx > q.left - 20 && cx < q.right + 20 && cy > q.top - 20 && cy < q.bottom + 20; });
+    if (hit && hit.accept(node)) { node.style.transform = ''; onDrop(hit); }
+    else { node.style.transform = ''; if (hit || Math.hypot(e.clientX - sx, e.clientY - sy) > 30) { wobble(node); onWrong && onWrong(hit); } else onWrong && onWrong(null, true); }
+  };
+  node.addEventListener('pointerup', end); node.addEventListener('pointercancel', end);
+}
+
+/* =========================================================
+   Continuous tracing engine (canvas)
+   strokes: arrays of [x,y] in "units"; box: [w,h] in units
+   ========================================================= */
+const L = (x1, y1, x2, y2) => [[x1, y1], [x2, y2]];
+const A = (cx, cy, r, a0, a1) => { const p = [], n = Math.max(6, Math.ceil(Math.abs(a1 - a0) / 8)); for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return p; };
+const S = (...segs) => segs.flat();       // join segments into one stroke
+function resample(pts, step = 2) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = out[out.length - 1], [x1, y1] = pts[i];
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    if (d < step) { if (i === pts.length - 1) out.push(pts[i]); continue; }
+    const n = Math.floor(d / step);
+    for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]);
+  }
+  return out;
+}
+function tracer({ strokes, box, guideLevel = 2, tol = 11, drops = 0, onDrop, marker = 'lady' }) {
+  const id = life;
+  return new Promise(resolve => {
+    const cv = el('canvas', 'trace');
+    const maxW = innerWidth * 0.86, maxH = innerHeight * 0.6;
+    const sc = Math.min(maxW / (box[0] + 20), maxH / (box[1] + 20));
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const W = (box[0] + 20) * sc, H = (box[1] + 20) * sc;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d');
+    const P = strokes.map(s => resample(s, 1.6));
+    const X = p => (p[0] + 10) * sc * dpr, Y = p => (p[1] + 10) * sc * dpr;
+    let si = 0, prog = 0, active = false, done = false, finger = null;
+    const isDot = s => s.length < 4;
+    // dew drops along the whole trail
+    const dropAt = [];
+    if (drops) { const all = P[0]; for (let k = 1; k <= drops; k++) dropAt.push(Math.floor((all.length - 1) * k / (drops + 1))); }
+    let taken = 0;
+    function draw() {
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      P.forEach((s, k) => {
+        if (k < si) { line(s, '#b8524a', 6, 1); return; }
+        if (guideLevel >= 1) {
+          ctx.setLineDash(guideLevel === 2 ? [] : [2 * sc * dpr, 4 * sc * dpr]);
+          line(s, guideLevel === 2 ? 'rgba(169,185,155,.55)' : 'rgba(138,106,80,.3)', guideLevel === 2 ? 11 : 2.2, 1);
+          ctx.setLineDash([]);
+        }
+        if (k === si) {
+          if (prog > 0) line(s.slice(0, prog + 1), '#b8524a', 6, 1);
+          // start dot + direction arrow
+          const p0 = s[prog], p1 = s[Math.min(s.length - 1, prog + 6)];
+          ctx.fillStyle = '#7d9471'; ctx.beginPath(); ctx.arc(X(p0), Y(p0), 4.5 * sc * dpr, 0, 7); ctx.fill();
+          if (!isDot(s)) arrow(p0, p1);
+        } else if (guideLevel === 0) {
+          const p0 = s[0]; ctx.fillStyle = 'rgba(125,148,113,.5)'; ctx.beginPath(); ctx.arc(X(p0), Y(p0), 3 * sc * dpr, 0, 7); ctx.fill();
+        }
+      });
+      dropAt.forEach((ix, k) => {
+        if (k < taken) return;
+        const p = P[0][ix]; const x = X(p), y = Y(p), r = 3.8 * sc * dpr;
+        ctx.fillStyle = '#cfe3e6'; ctx.strokeStyle = '#9fbfc4'; ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath(); ctx.moveTo(x, y - r * 1.6); ctx.quadraticCurveTo(x + r * 1.1, y - r * .2, x, y + r); ctx.quadraticCurveTo(x - r * 1.1, y - r * .2, x, y - r * 1.6); ctx.fill(); ctx.stroke();
+      });
+      // marker (ladybird / firefly) at the tip
+      const s = P[Math.min(si, P.length - 1)], tip = done ? P[P.length - 1][P[P.length - 1].length - 1] : s[prog];
+      if (marker === 'fly') {
+        const g = ctx.createRadialGradient(X(tip), Y(tip), 0, X(tip), Y(tip), 9 * sc * dpr);
+        g.addColorStop(0, 'rgba(240,226,150,.95)'); g.addColorStop(1, 'rgba(240,226,150,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X(tip), Y(tip), 9 * sc * dpr, 0, 7); ctx.fill();
+      } else {
+        ctx.fillStyle = '#b8524a'; ctx.beginPath(); ctx.arc(X(tip), Y(tip), 4 * sc * dpr, 0, 7); ctx.fill();
+        ctx.fillStyle = '#4a3b30'; ctx.beginPath(); ctx.arc(X(tip), Y(tip) - 3.4 * sc * dpr, 2 * sc * dpr, 0, 7); ctx.fill();
+      }
+    }
+    function line(pts, col, w, a) {
+      if (pts.length < 2) { const p = pts[0]; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(p), Y(p), w / 2 * sc * dpr, 0, 7); ctx.fill(); return; }
+      ctx.strokeStyle = col; ctx.lineWidth = w * sc * dpr; ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.moveTo(X(pts[0]), Y(pts[0])); pts.forEach(p => ctx.lineTo(X(p), Y(p))); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    function arrow(p0, p1) {
+      const ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), x = X(p0) + Math.cos(ang) * 12 * sc * dpr, y = Y(p0) + Math.sin(ang) * 12 * sc * dpr;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = 'rgba(86,104,77,.75)';
+      ctx.beginPath(); ctx.moveTo(4 * sc * dpr, 0); ctx.lineTo(-3 * sc * dpr, -3.2 * sc * dpr); ctx.lineTo(-3 * sc * dpr, 3.2 * sc * dpr); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    function toUnits(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / sc - 10, (e.clientY - r.top) / sc - 10]; }
+    function finishStroke() {
+      si++; prog = 0; chime.drop(si);
+      if (si >= P.length) { done = true; draw(); resolve(true); } else draw();
+    }
+    cv.addEventListener('pointerdown', e => {
+      if (done || !alive(id)) return; e.preventDefault(); audio();
+      try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+      const u = toUnits(e), s = P[si];
+      if (Math.hypot(u[0] - s[prog][0], u[1] - s[prog][1]) < tol * 1.6) {
+        active = true;
+        if (isDot(s)) { finishStroke(); active = false; }
+      } else { chime.soft(); }
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!active || done) return;
+      const u = toUnits(e), s = P[si];
+      let best = -1, bd = 1e9;
+      for (let j = prog; j < Math.min(s.length, prog + 14); j++) { const d = Math.hypot(u[0] - s[j][0], u[1] - s[j][1]); if (d < bd) { bd = d; best = j; } }
+      if (bd < tol) {
+        if (best > prog) prog = best;
+        if (si === 0) while (taken < dropAt.length && prog >= dropAt[taken]) { taken++; chime.drop(taken); onDrop && onDrop(taken); }
+        if (prog >= s.length - 2) { active = false; finishStroke(); return; }
+        draw();
+      } else if (bd > tol * 2.4) { active = false; draw(); }   // gentle: progress is kept, just lift and carry on
+    });
+    const up = () => { active = false; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    draw();
+    tracer.last = cv;
+    tracer.pts = () => { const r = cv.getBoundingClientRect(); return P.map(st => st.map(p => [r.left + (p[0] + 10) * sc, r.top + (p[1] + 10) * sc])); };   // used by automated tests
+  });
+}
+
+/* =========================================================
+   Letters for tracing (box 100 x 110; x-height 45–87, ascender 12, descender 108)
+   ========================================================= */
+const LET = {
+  c: [A(52, 66, 21, -40, -320)],
+  o: [A(50, 66, 21, -90, -450)],
+  a: [A(50, 66, 21, -40, -400), L(71, 45, 71, 87)],
+  d: [A(50, 66, 21, -40, -400), L(71, 12, 71, 87)],
+  g: [A(50, 66, 21, -40, -400), S(L(71, 45, 71, 100), A(61, 100, 10, 0, 160))],
+  e: [S(L(29, 66, 71, 66), A(50, 66, 21, 0, -300))],
+  s: [S(A(50, 55, 11, -20, -270), A(50, 77, 11, -90, 150))],
+  t: [S(L(48, 25, 48, 80), A(56, 80, 8, 180, 40)), L(36, 46, 62, 46)],
+  i: [L(50, 45, 50, 87), L(50, 30, 50, 31)],
+  l: [L(50, 12, 50, 87)],
+  n: [S(L(32, 45, 32, 87), L(32, 87, 32, 62), A(50, 62, 18, -180, 0), L(68, 62, 68, 87))],
+  m: [S(L(26, 45, 26, 87), L(26, 87, 26, 60), A(38, 60, 12, -180, 0), L(50, 60, 50, 87), L(50, 87, 50, 60), A(62, 60, 12, -180, 0), L(74, 60, 74, 87))],
+  h: [S(L(32, 12, 32, 87), L(32, 87, 32, 62), A(50, 62, 18, -180, 0), L(68, 62, 68, 87))],
+  r: [S(L(38, 45, 38, 87), L(38, 87, 38, 62), A(54, 62, 16, -180, -50))],
+  p: [S(L(32, 45, 32, 108), L(32, 108, 32, 66), A(50, 66, 18, -180, 180))],
+  b: [S(L(32, 12, 32, 87), L(32, 87, 32, 66), A(50, 66, 18, -180, 180))],
+  u: [S(L(32, 45, 32, 68), A(50, 68, 18, 180, 0), L(68, 68, 68, 45), L(68, 45, 68, 87))],
+  k: [L(34, 12, 34, 87), S(L(64, 45, 36, 68), L(36, 68, 66, 87))],
+  f: [S(A(58, 24, 11, -20, -180), L(47, 24, 47, 87)), L(35, 48, 62, 48)],
+  v: [S(L(30, 45, 50, 87), L(50, 87, 70, 45))],
+  z: [S(L(30, 45, 70, 45), L(70, 45, 30, 87), L(30, 87, 70, 87))],
+  j: [S(L(54, 45, 54, 100), A(44, 100, 10, 0, 160)), L(54, 30, 54, 31)],
+};
+function wordStrokes(w, gap = 78) { const out = []; [...w].forEach((ch, i) => LET[ch].forEach(s => out.push(s.map(([x, y]) => [x + i * gap - 10, y])))); return out; }
+
+/* =========================================================
+   Screen + round loop with gentle adaptive tiers
+   ========================================================= */
+const SET = 5;
+function topBar(onReplay) {
+  const t = el('div', 'top');
+  const home = el('button', 'rbtn', emo('🏡')); onTap(home, () => { chime.soft(); showMap(); });
+  const ac = el('div', 'acorns');
+  for (let i = 0; i < SET; i++) ac.appendChild(el('span', 'off', ACORN()));
+  const rep = el('button', 'rbtn', emo('👂')); onTap(rep, () => onReplay && onReplay());
+  t.append(home, ac, rep); document.body.appendChild(t);
+  return { acorns(n) { [...ac.children].forEach((c, i) => c.className = i < n ? '' : 'off'); }, setReplay(f) { onReplay = f; } };
+}
+function clear() {
+  life++;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  document.querySelectorAll('.top,.map,.title,.panel,.falling,.start').forEach(e => e.remove());
+  $stage.innerHTML = ''; ladyHome(); $lady.style.display = 'block';
+}
+const tierOf = id => store.get('tier-' + id, 1);
+async function playGame(g) {
+  clear(); guide(g.guide);
+  store.set('last', g.id);
+  const id = life;
+  const bar = topBar();
+  let n = 0, streak = 0;
+  await say(g.intro);
+  while (alive(id)) {
+    $stage.innerHTML = '';
+    const tier = tierOf(g.id);
+    const ctx = { tier, bar, stage: $stage, id };
+    const first = await g.round(ctx);
+    if (!alive(id)) return;
+    n++; bar.acorns(n);
+    streak = first ? streak + 1 : 0;
+    if (streak >= 3 && tier < 3) {                       // gently step up after three first-try successes
+      store.set('tier-' + g.id, tier + 1); streak = 0;
+      await say('Ooh, you are so clever. Let\'s try something a little trickier.', { queue: true });
+    }
+    if (n >= SET) {                                      // calm celebration, then carry on (never "game over")
+      chime.set(); leaves(12); ladyHop();
+      await say(`You filled the acorn basket, ${NAME}! Let's keep going.`, { queue: true });
+      await wait(1500); if (!alive(id)) return;
+      n = 0; bar.acorns(0);
+      store.set('baskets-' + g.id, store.get('baskets-' + g.id, 0) + 1);
+    }
+    await wait(300);
+  }
+}
+
+/* =========================================================
+   GAME 1 — Dewdrop Trails (tracing: lines → curves → anti-clockwise circles)
+   ========================================================= */
+function trailFor(tier) {
+  const W = 160, H = 100;
+  if (tier === 1) return pick([
+    [L(15, 50, 145, 50)], [L(80, 8, 80, 92)], [L(20, 15, 140, 85)], [L(20, 85, 140, 15)], [L(30, 20, 30, 80)],
+  ]);
+  if (tier === 2) {
+    const wave = []; for (let x = 10; x <= 150; x += 4) wave.push([x, 50 + 22 * Math.sin((x - 10) / 140 * Math.PI * 2)]);
+    return pick([[wave], [A(80, 88, 62, 180, 360)], [A(80, 20, 55, 180, 0)], [S(L(15, 70, 50, 25), L(50, 25, 85, 70), L(85, 70, 120, 25), L(120, 25, 150, 70))]]);
+  }
+  const r = 30 + rnd(14);
+  return pick([[A(80, 52, r, -60, -420)], [A(80, 52, r, -90, -450)], [A(80, 52, 36, -40, -320)]]);
+}
+const G_TRAILS = {
+  id: 'trails', icon: '💧', guide: 'squirrel', name: 'Dewdrop Trails',
+  intro: 'Help Ladybird follow the trail. Put your finger on the green dot and slide along the path to collect the dew drops.',
+  async round({ tier }) {
+    const strokes = trailFor(tier);
+    const clue = () => say(tier === 3 ? 'Start at the green dot and go round this way, like the arrow.' : 'Start at the green dot and follow the trail.');
+    clue();
+    const p = tracer({ strokes, box: [160, 100], guideLevel: tier === 3 ? 1 : 2, tol: tier === 1 ? 14 : 11, drops: 4 + tier, marker: 'lady' });
+    $stage.appendChild(tracer.last);
+    await p; chime.good(); ladyHop(); await say(pick(PRAISE));
+    return true;
+  },
+};
+
+/* =========================================================
+   GAME 2 — Acorn Sound Match (sound → letter; then digraphs; drag at Tier 3)
+   ========================================================= */
+const SET1 = ['s', 'a', 't', 'p', 'i', 'n'], SET2 = ['m', 'd', 'g', 'o', 'c', 'k', 'e', 'u', 'r', 'h', 'b', 'f', 'l'], DIG = ['sh', 'ch', 'th', 'ng'];
+let lastSound = '';
+const G_SOUNDS = {
+  id: 'sounds', icon: '🌰', guide: 'owl', name: 'Acorn Sound Match',
+  intro: 'Owl will make a sound. Find the acorn with that sound.',
+  async round({ tier, bar }) {
+    const pool = tier === 1 ? SET1 : tier === 2 ? SET1.concat(SET2) : SET1.concat(SET2, DIG, DIG);
+    let g; do { g = pick(pool); } while (g === lastSound); lastSound = g;
+    const n = tier === 1 ? 3 : 4;
+    const others = shuffle((tier === 3 && g.length === 2 ? DIG.concat(SET1) : pool).filter(x => x !== g)).filter((x, i, a) => a.indexOf(x) === i).slice(0, n - 1);
+    const clue = () => sayPh(g);
+    bar.setReplay(clue);
+    const pr = el('div', 'prompt', `<span class="pic">${emo(PH[g][2])}</span>`);
+    $stage.appendChild(pr);
+    const row = el('div', 'row');
+    const items = shuffle([g, ...others]).map(x => { const a = el('div', 'acorn', ACORN() + `<span>${x}</span>`); row.appendChild(a); return { node: a, ok: x === g, g: x }; });
+    $stage.appendChild(row);
+    say(`Which acorn says ${PH[g][0]}? ${PH[g][0]}... as in ${PH[g][1]}.`);
+    if (tier < 3) return tapChoice(items, clue);
+    // Tier 3: drag the acorn into Owl's basket
+    const basket = el('div', 'slot basket', emo('🧺')); basket.style.marginTop = '3vmin';
+    $stage.appendChild(basket);
+    const id = life;
+    return new Promise(res => {
+      let first = true;
+      items.forEach(it => draggable(it.node, () => [{ el: basket, accept: n => n === it.node && it.ok }],
+        async () => { if (!alive(id)) return; it.node.dataset.locked = 1; basket.classList.add('filled'); basket.innerHTML = `<span style="font-size:9vmin">${it.g}</span>`; it.node.style.visibility = 'hidden'; chime.good(); ladyTo(basket); ladyHop(); await say(`${PH[g][0]}! ` + pick(PRAISE)); res(first); },
+        (hit, tapOnly) => { if (tapOnly) { say(sound(it.g)); return; } first = false; chime.nudge(); clue(); }));
+    });
+  },
+};
+
+/* =========================================================
+   GAME 3 — Mossy Letter Tracing (lowercase formation with stroke guides)
+   ========================================================= */
+const LT1 = ['c', 'o', 'a', 'd', 'l', 'i'], LT2 = LT1.concat(['s', 't', 'n', 'm', 'h', 'r']), LT3 = LT2.concat(['g', 'e', 'p', 'b', 'u', 'k', 'f', 'v', 'j', 'z']);
+let lastLetter = '';
+const G_LETTERS = {
+  id: 'letters', icon: '✏️', guide: 'owl', name: 'Mossy Letter Tracing',
+  intro: 'Let\'s write letters on the mossy stone. Start at the green dot and follow the arrow.',
+  async round({ tier, bar }) {
+    const pool = tier === 1 ? LT1 : tier === 2 ? LT2 : LT3;
+    let ch; do { ch = pick(pool); } while (ch === lastLetter); lastLetter = ch;
+    const clue = () => say(`This letter says ${sound(ch)}. Start at the green dot.`);
+    bar.setReplay(clue);
+    say(`Let's write ${sound(ch)}... ${sound(ch)} for ${PH[ch] ? PH[ch][1] : ''}. Start at the green dot.`);
+    const p = tracer({ strokes: LET[ch], box: [100, 110], guideLevel: tier === 1 ? 2 : tier === 2 ? 1 : 0, tol: tier === 1 ? 13 : tier === 2 ? 11 : 9 });
+    const wrap = el('div', 'row'); wrap.append(tracer.last);
+    if (PH[ch]) wrap.appendChild(el('div', 'pic', emo(PH[ch][2])));
+    $stage.appendChild(wrap);
+    await p; chime.good(); ladyHop(); await say(`${sound(ch)}! ` + pick(PRAISE));
+    return true;
+  },
+};
+
+/* =========================================================
+   GAME 4 — Berry Subitising (see a small group, know how many without counting)
+   ========================================================= */
+const DICE = { 1: [[50, 50]], 2: [[35, 50], [65, 50]], 3: [[30, 65], [50, 40], [70, 65]], 4: [[35, 35], [65, 35], [35, 65], [65, 65]], 5: [[30, 30], [70, 30], [50, 50], [30, 70], [70, 70]], 6: [[30, 30], [70, 30], [30, 50], [70, 50], [30, 70], [70, 70]] };
+let lastBerries = 0;
+function scatter(n) { const pts = []; let guard = 0; while (pts.length < n && guard++ < 400) { const p = [22 + Math.random() * 56, 25 + Math.random() * 50]; if (pts.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > 15)) pts.push(p); } return pts; }
+const G_BERRIES = {
+  id: 'berries', icon: '🍒', guide: 'squirrel', name: 'Berry Subitising',
+  intro: 'Squirrel is hiding berries in the bush. Look quickly, how many berries can you see?',
+  async round({ tier, bar }) {
+    const max = tier === 1 ? 3 : 5;
+    let n; do { n = 1 + rnd(max); } while (n === lastBerries); lastBerries = n;
+    const pts = tier === 3 ? scatter(n) : DICE[n];
+    const bush = el('div', 'bush', `<svg viewBox="0 0 100 100" preserveAspectRatio="none">
+      <ellipse cx="50" cy="55" rx="48" ry="42" fill="#8fa77f"/><ellipse cx="30" cy="40" rx="26" ry="24" fill="#9db28c"/><ellipse cx="70" cy="42" rx="26" ry="24" fill="#97ad86"/>
+      ${pts.map(([x, y]) => BERRY(x, y, 6.5)).join('')}
+      <g class="leafcover" opacity="0"><ellipse cx="50" cy="55" rx="40" ry="34" fill="#7d9471"/><path d="M20 50 Q50 20 80 50 Q50 80 20 50Z" fill="#8fa77f"/></g></svg>`);
+    $stage.appendChild(bush);
+    const cover = bush.querySelector('.leafcover');
+    const show = () => { cover.setAttribute('opacity', '0'); if (tier > 1) setTimeout(() => cover.setAttribute('opacity', '1'), tier === 2 ? 2500 : 1600); };
+    const clue = () => { show(); say('How many berries?'); };
+    bar.setReplay(clue);
+    const row = el('div', 'row'); row.style.marginTop = '3vmin';
+    let opts = new Set([n]); while (opts.size < (tier === 3 ? 4 : 3)) opts.add(1 + rnd(tier === 1 ? 4 : 6));
+    const items = [...opts].sort((a, b) => a - b).map(v => { const c = el('div', 'card sm', String(v)); row.appendChild(c); return { node: c, ok: v === n }; });
+    $stage.appendChild(row);
+    if (tier > 1) { const pk = el('button', 'rbtn peek', emo('👀')); onTap(pk, clue); $stage.appendChild(pk); }
+    show(); say('How many berries?');
+    const first = await tapChoice(items, clue);
+    cover.setAttribute('opacity', '0');
+    await say(`${n}!`, { queue: true });
+    return first;
+  },
+};
+
+/* =========================================================
+   GAME 5 — Log Bridge Builder (blend sounds into CVC words)
+   ========================================================= */
+const CVC = [['cat', '🐱'], ['dog', '🐶'], ['sun', '☀️'], ['pig', '🐷'], ['hat', '🎩'], ['bus', '🚌'], ['bed', '🛏️'], ['hen', '🐔'], ['fox', '🦊'], ['bug', '🐛'], ['box', '📦'], ['van', '🚐'], ['map', '🗺️'], ['pen', '🖊️'], ['bat', '🦇'], ['net', '🥅'], ['cup', '🥤'], ['jam', '🍓'], ['pot', '🍲'], ['mug', '☕']];
+const snd1 = ch => ({ x: 'ks', j: 'j', v: 'vvv', w: 'w' })[ch] || sound(ch);
+let lastWord = '';
+const G_BRIDGE = {
+  id: 'bridge', icon: '<svg viewBox="0 0 60 40" style="width:9vmin"><path d="M0 34 Q30 26 60 34 V40 H0Z" fill="#a9c4c8"/><rect x="4" y="14" width="52" height="8" rx="4" fill="#a9825f"/><rect x="4" y="22" width="52" height="8" rx="4" fill="#8a6a50"/><circle cx="8" cy="18" r="3" fill="#c69a6e"/><circle cx="8" cy="26" r="3" fill="#a9825f"/></svg>', guide: 'owl', name: 'Log Bridge Builder',
+  intro: 'Help Ladybird cross the stream. Tap each log to hear its sound, then say the word.',
+  async round({ tier, bar }) {
+    let w; do { w = pick(CVC); } while (w[0] === lastWord); lastWord = w[0];
+    const word = w[0], letters = [...word];
+    const id = life;
+    if (tier < 3) {
+      const logs = el('div', 'row');
+      const planks = letters.map(ch => { const p = el('div', 'plank', ch); logs.appendChild(p); return p; });
+      $stage.appendChild(logs);
+      const blend = async () => { for (let i = 0; i < 3; i++) { if (!alive(id)) return; planks.forEach((p, j) => p.classList.toggle('on', j === i)); say(snd1(letters[i]), { rate: 0.7 }); await wait(900); } planks.forEach(p => p.classList.remove('on')); say('What word is it?', { queue: true }); };
+      planks.forEach((p, i) => onTap(p, () => { p.classList.add('on'); say(snd1(letters[i]), { rate: 0.7 }); setTimeout(() => p.classList.remove('on'), 700); }));
+      bar.setReplay(blend);
+      const row = el('div', 'row'); row.style.marginTop = '4vmin';
+      const opts = shuffle([w, ...shuffle(CVC.filter(x => x !== w)).slice(0, tier === 1 ? 1 : 2)]);
+      const items = opts.map(o => { const c = el('div', 'card', emo(o[1])); row.appendChild(c); return { node: c, ok: o === w }; });
+      $stage.appendChild(row);
+      blend();
+      const first = await tapChoice(items, blend);
+      await say(`${letters.map(snd1).join(', ')}... ${word}!`, { queue: true, rate: 0.75 });
+      return first;
+    }
+    // Tier 3: Owl says the word; drag letter logs onto the bridge in order
+    $stage.appendChild(el('div', 'prompt', `<span class="pic">${emo(w[1])}</span>`));
+    const slots = el('div', 'row'), tray = el('div', 'tray');
+    const sl = letters.map(() => { const s = el('div', 'plankslot'); slots.appendChild(s); return s; });
+    const extra = pick('abcdefghilmnoprstu'.split('').filter(c => !letters.includes(c)));
+    const clue = () => say(`${word}. ${letters.map(snd1).join(', ')}.`, { rate: 0.75 });
+    bar.setReplay(clue);
+    $stage.append(slots, tray); clue();
+    return new Promise(res => {
+      let first = true, k = 0;
+      shuffle(letters.concat(extra)).forEach(ch => {
+        const p = el('div', 'plank', ch); tray.appendChild(p);
+        draggable(p, () => sl.map((s, i) => ({ el: s, i, accept: () => i === k && letters[i] === ch })),
+          async t => {
+            p.dataset.locked = 1; t.el.replaceWith(p); sl[t.i] = p; p.style.transform = ''; chime.drop(k); say(snd1(ch), { rate: 0.7 }); k++;
+            if (k === 3) { chime.good(); ladyTo(slots); ladyHop(); await say(`${word}! You built the bridge!`); res(first); }
+          },
+          (hit, tapOnly) => { if (tapOnly) { say(snd1(ch), { rate: 0.7 }); return; } first = false; chime.nudge(); say(`Listen: ${letters.map(snd1).join(', ')}`, { rate: 0.75 }); });
+      });
+    });
+  },
+};
+
+/* =========================================================
+   GAME 6 — Hollow Tree Bonds (number bonds to 5 and 10)
+   ========================================================= */
+let lastBond = -1;
+function frame(total, filled, cls = '') {
+  const f = el('div', 'frame ' + cls); f.style.gridTemplateColumns = `repeat(5, 10vmin)`;
+  const cells = [];
+  for (let i = 0; i < total; i++) { const c = el('div', 'cell', i < filled ? ACORN() : ''); f.appendChild(c); cells.push(c); }
+  return { f, cells };
+}
+const G_BONDS = {
+  id: 'bonds', icon: '🌳', guide: 'squirrel', name: 'Hollow Tree Bonds',
+  intro: 'Squirrel is filling the hollow tree with acorns. How many more do we need to fill it?',
+  async round({ tier, bar }) {
+    const total = tier === 1 ? 5 : 10;
+    let a; do { a = tier === 1 ? 1 + rnd(4) : 1 + rnd(9); } while (a === lastBond); lastBond = a;
+    const need = total - a;
+    const { f, cells } = frame(total, a);
+    $stage.appendChild(f);
+    const clue = () => say(`There are ${a} acorns. How many more to make ${total}?`);
+    bar.setReplay(clue); clue();
+    if (tier < 3) {
+      const row = el('div', 'row'); row.style.marginTop = '4vmin';
+      let opts = new Set([need]); while (opts.size < 3) opts.add(rnd(total + 1));
+      const items = [...opts].sort((x, y) => x - y).map(v => { const c = el('div', 'card sm', String(v)); row.appendChild(c); return { node: c, ok: v === need }; });
+      $stage.appendChild(row);
+      const first = await tapChoice(items, clue);
+      for (let i = a; i < total; i++) { cells[i].innerHTML = ACORN('#a5876b', '#d9bf9c'); chime.drop(i - a); await wait(160); }
+      await say(`${a} and ${need} make ${total}!`, { queue: true });
+      return first;
+    }
+    // Tier 3: drag acorns from the pile into the tree until it is full
+    const pile = el('div', 'tray');
+    $stage.appendChild(pile);
+    const id = life;
+    return new Promise(res => {
+      let filled = a, first = true;
+      for (let i = 0; i < need + 2; i++) {
+        const n = el('div', 'acorn', ACORN()); n.style.width = '12vmin'; n.style.height = '13vmin'; pile.appendChild(n);
+        draggable(n, () => [{ el: f, accept: () => filled < total }],
+          async () => {
+            if (!alive(id)) return;
+            n.remove(); cells[filled].innerHTML = ACORN('#a5876b', '#d9bf9c'); filled++; chime.drop(filled); say(String(filled - a), { rate: 0.9 });
+            if (filled === total) { chime.good(); ladyHop(); await wait(700); await say(`The tree is full! ${a} and ${need} make ${total}.`); res(first); }
+          },
+          (hit, tapOnly) => { if (!tapOnly && hit) { first = false; chime.nudge(); say('The tree is already full!'); } });
+      }
+    });
+  },
+};
+
+/* =========================================================
+   GAME 7 — Caterpillar Word Chains (swap one sound: cat → hat → hot)
+   ========================================================= */
+const CHAINS = {
+  1: [['cat', 'hat', 'bat', 'rat', 'mat'], ['pen', 'hen', 'ten', 'den'], ['dog', 'log', 'fog', 'hog'], ['bug', 'mug', 'rug', 'hug'], ['van', 'can', 'man', 'pan', 'fan'], ['pig', 'wig', 'dig', 'big']],
+  2: [['cat', 'cap', 'can', 'cab'], ['bug', 'bus', 'bun', 'bud'], ['pig', 'pin', 'pit', 'pip'], ['bed', 'beg', 'bet'], ['mat', 'map', 'man', 'mad']],
+  3: [['hat', 'hot', 'hut', 'hit'], ['pin', 'pan', 'pen', 'pun'], ['bag', 'big', 'bug', 'beg'], ['cap', 'cup', 'cop'], ['dog', 'dig', 'dug']],
+};
+const PICS = { cat: '🐱', hat: '🎩', bat: '🦇', rat: '🐀', pen: '🖊️', hen: '🐔', ten: '🔟', dog: '🐶', fog: '🌫️', bug: '🐛', mug: '☕', hug: '🤗', van: '🚐', can: '🥫', man: '👨', pan: '🍳', pig: '🐷', dig: '⛏️', big: '🐘', cap: '🧢', cab: '🚕', bus: '🚌', bun: '🍞', pin: '📌', map: '🗺️', mad: '😠', hot: '🔥', hit: '🏏', bag: '👜', cup: '🥤', cop: '👮', sun: '☀️', top: '🔝' };
+const G_CHAIN = {
+  id: 'chain', icon: '🐛', guide: 'owl', name: 'Caterpillar Word Chains',
+  intro: 'The caterpillar grows when we change one sound in the word.',
+  state: null,
+  async round({ tier, bar }) {
+    // keep walking the same chain between rounds so the caterpillar really grows
+    let st = this.state;
+    if (!st || st.tier !== tier || st.i >= st.chain.length - 1) { st = this.state = { tier, chain: pick(CHAINS[tier]), i: 0, segs: 0 }; }
+    const from = st.chain[st.i], to = st.chain[st.i + 1];
+    const pos = [0, 1, 2].find(k => from[k] !== to[k]);
+    const cat = el('div', 'row'); cat.style.gap = '0';
+    const body = el('div', 'row'); body.style.gap = '0';
+    for (let k = 0; k < Math.min(st.segs, 6); k++) body.appendChild(el('div', 'seg', ''));
+    const word = [...from].map((ch, k) => { const s = el('div', 'seg' + (k === pos ? ' hl' : ''), ch); body.appendChild(s); return s; });
+    const head = el('div', 'seg head', '<svg viewBox="0 0 40 40" style="width:80%"><circle cx="14" cy="16" r="4" fill="#4a3b30"/><circle cx="26" cy="16" r="4" fill="#4a3b30"/><path d="M13 26 Q20 31 27 26" stroke="#4a3b30" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>');
+    body.appendChild(head); cat.appendChild(body);
+    $stage.appendChild(el('div', 'prompt', `<span class="pic">${emo(PICS[from] || '')}</span><span style="font-size:8vmin;opacity:.6">➜</span><span class="pic">${emo(PICS[to] || '❔')}</span>`));
+    $stage.appendChild(cat);
+    const where = ['first', 'middle', 'last'][pos];
+    const clue = () => say(`Change ${from} into ${to}. Which sound is new? ${to}... ${[...to].map(snd1).join(', ')}.`, { rate: 0.8 });
+    bar.setReplay(clue); clue();
+    const row = el('div', 'row'); row.style.marginTop = '4vmin';
+    const vowels = ['a', 'e', 'i', 'o', 'u'], cons = 'bcdfghmnprstw'.split('');
+    const pool = pos === 1 ? vowels : cons;
+    const opts = shuffle([to[pos], ...shuffle(pool.filter(x => x !== to[pos] && x !== from[pos])).slice(0, 2)]);
+    const items = opts.map(x => { const c = el('div', 'card sm', x); row.appendChild(c); return { node: c, ok: x === to[pos] }; });
+    $stage.appendChild(row);
+    const first = await tapChoice(items, () => say(`The ${where} sound in ${to} is... listen: ${[...to].map(snd1).join(', ')}`, { rate: 0.8 }));
+    word[pos].textContent = to[pos]; word[pos].classList.remove('hl'); chime.drop(3);
+    st.i++; st.segs++;
+    await say(`${from}... ${to}! The caterpillar grew!`, { queue: true });
+    return first;
+  },
+};
+
+/* =========================================================
+   GAME 8 — Stepping Stone Sequences (ordering to 20; odd/even in Tier 3)
+   ========================================================= */
+const G_STONES = {
+  id: 'stones', icon: '👣', guide: 'squirrel', name: 'Stepping Stone Sequences',
+  intro: 'One stepping stone is missing. Which number goes in the gap?',
+  async round({ tier, bar }) {
+    let seq, step = 1;
+    if (tier === 1) { const s = 1 + rnd(5); seq = [0, 1, 2, 3, 4].map(k => s + k); }
+    else if (tier === 2) { const s = 1 + rnd(15); seq = [0, 1, 2, 3, 4].map(k => s + k); }
+    else { step = 2; const s = pick([1, 2, 3, 4, 5, 6, 8, 10]); seq = [0, 1, 2, 3, 4].map(k => s + k * 2); }
+    const gapI = tier === 1 ? 1 + rnd(4) : rnd(5);
+    const ans = seq[gapI];
+    const row = el('div', 'row'); row.style.gap = '2vmin';
+    const stones = seq.map((v, k) => { const s = el('div', 'stone' + (k === gapI ? ' gap' : ''), k === gapI ? '' : String(v)); row.appendChild(s); return s; });
+    $stage.appendChild(row);
+    const clue = () => say((step === 2 ? `We are jumping in twos, ${seq[0] % 2 ? 'odd' : 'even'} numbers. ` : '') + seq.map((v, k) => k === gapI ? 'hmm?' : String(v)).join(', '), { rate: 0.8 });
+    bar.setReplay(clue); clue();
+    let opts = new Set([ans]); while (opts.size < 3) { const o = ans + pick([-2, -1, 1, 2, 3]) * (step === 2 ? 1 : 1); if (o > 0 && o <= 22) opts.add(o); }
+    opts = shuffle([...opts]);
+    const tray = el('div', 'tray');
+    $stage.appendChild(tray);
+    const id = life;
+    if (tier === 1) {
+      const items = opts.map(v => { const c = el('div', 'card sm', String(v)); tray.appendChild(c); return { node: c, ok: v === ans }; });
+      const first = await tapChoice(items, clue);
+      stones[gapI].classList.remove('gap'); stones[gapI].textContent = ans; ladyTo(stones[gapI]);
+      return first;
+    }
+    return new Promise(res => {
+      let first = true;
+      opts.forEach(v => {
+        const c = el('div', 'stone', String(v)); tray.appendChild(c);
+        draggable(c, () => [{ el: stones[gapI], accept: () => v === ans }],
+          async () => { if (!alive(id)) return; c.remove(); stones[gapI].classList.remove('gap'); stones[gapI].textContent = ans; chime.good(); ladyTo(stones[gapI]); ladyHop(); await say(`${ans}! ` + pick(PRAISE)); res(first); },
+          (hit, tapOnly) => { if (tapOnly) { say(String(v)); return; } first = false; chime.nudge(); clue(); });
+      });
+    });
+  },
+};
+
+/* =========================================================
+   GAME 9 — Pebble Sentence Paths (phrases with tricky words: the, I, go, to)
+   ========================================================= */
+const SENT = {
+  1: [['the cat', '🐱'], ['the dog', '🐶'], ['I go', '🚶'], ['go up', '🎈'], ['my hat', '🎩'], ['a bug', '🐛']],
+  2: [['I go up', '🎈'], ['the big dog', '🐶'], ['go to bed', '🛏️'], ['I see a cat', '🐱'], ['the sun is up', '☀️'], ['I can hop', '🐰']],
+  3: [['I go to bed', '🛏️'], ['I go to the park', '🌳'], ['the cat is big', '🐱'], ['I can see the sun', '☀️'], ['the dog is in the box', '📦']],
+};
+let lastSent = '';
+const G_PEBBLES = {
+  id: 'pebbles', icon: '📖', guide: 'owl', name: 'Pebble Sentence Paths',
+  intro: 'Put the word pebbles on the path in the right order. Tap a pebble to hear it.',
+  async round({ tier, bar }) {
+    let s; do { s = pick(SENT[tier]); } while (s[0] === lastSent); lastSent = s[0];
+    const words = s[0].split(' ');
+    $stage.appendChild(el('div', 'prompt', `<span class="pic">${emo(s[1])}</span>`));
+    const path = el('div', 'row'); path.style.gap = '2vmin';
+    const slots = words.map(() => { const p = el('div', 'pslot'); path.appendChild(p); return p; });
+    const tray = el('div', 'tray');
+    $stage.append(path, tray);
+    const clue = () => say(s[0], { rate: 0.75 });
+    bar.setReplay(clue); clue();
+    const id = life;
+    return new Promise(res => {
+      let k = 0, first = true;
+      const place = async (peb, w) => {
+        peb.dataset.locked = 1; peb.style.transform = ''; slots[k].replaceWith(peb); slots[k] = peb; chime.drop(k); say(w); k++;
+        if (k === words.length) { chime.good(); ladyTo(path); ladyHop(); await wait(600); await say(s[0] + '. ' + pick(PRAISE), { rate: 0.8 }); res(first); }
+      };
+      shuffle(words.map((w, i) => [w, i])).forEach(([w]) => {
+        const peb = el('div', 'pebble', w); tray.appendChild(peb);
+        if (tier < 3) {   // tap the next word in order
+          onTap(peb, () => { if (!alive(id) || peb.dataset.locked) return; if (words[k] === w) place(peb, w); else { first = false; wobble(peb); chime.nudge(); say(w + '... ' + 'Which word comes next? ' + s[0], { rate: 0.8 }); } });
+        } else {
+          draggable(peb, () => slots.map((sl, i) => ({ el: sl, i, accept: () => i === k && words[k] === w })),
+            () => place(peb, w),
+            (hit, tapOnly) => { if (tapOnly) { say(w); return; } first = false; chime.nudge(); clue(); });
+        }
+      });
+    });
+  },
+};
+
+/* =========================================================
+   GAME 10 — Firefly Word Writing (hear a word, trace its letters)
+   ========================================================= */
+const FW = { 1: ['at', 'in', 'on', 'up', 'it', 'is'], 2: ['cat', 'dog', 'sun', 'pig', 'hat', 'bed', 'map', 'hen', 'bus', 'cup'], 3: ['frog', 'duck', 'milk', 'sock', 'bell', 'hand', 'pink', 'tent'] };
+const FWP = { cat: '🐱', dog: '🐶', sun: '☀️', pig: '🐷', hat: '🎩', bed: '🛏️', map: '🗺️', hen: '🐔', bus: '🚌', cup: '🥤', frog: '🐸', duck: '🦆', milk: '🥛', sock: '🧦', bell: '🔔', hand: '✋', pink: '🌸', tent: '⛺' };
+let lastFw = '';
+const G_FIREFLY = {
+  id: 'firefly', icon: '✨', guide: 'owl', name: 'Firefly Word Writing',
+  intro: 'Listen to the word, then help the firefly write it with its glowing light.',
+  async round({ tier, bar }) {
+    let w; do { w = pick(FW[tier]); } while (w === lastFw); lastFw = w;
+    const clue = () => say(`${w}. ${[...w].map(snd1).join(', ')}. ${w}.`, { rate: 0.75 });
+    bar.setReplay(clue); clue();
+    const p = tracer({ strokes: wordStrokes(w), box: [78 * w.length + 12, 110], guideLevel: tier === 1 ? 2 : tier === 2 ? 1 : 0, tol: tier === 1 ? 13 : 10, marker: 'fly' });
+    const wrap = el('div', 'row'); if (FWP[w]) wrap.appendChild(el('div', 'pic', emo(FWP[w]))); wrap.appendChild(tracer.last);
+    $stage.appendChild(wrap);
+    await p; chime.good(); ladyHop(); await say(`${w}! You wrote ${w}!`, { rate: 0.8 });
+    return true;
+  },
+};
+
+/* =========================================================
+   Woodland Map hub
+   ========================================================= */
+const GAMES = [G_TRAILS, G_SOUNDS, G_LETTERS, G_BERRIES, G_BRIDGE, G_BONDS, G_CHAIN, G_STONES, G_PEBBLES, G_FIREFLY];
+// positions along a winding path (percent of screen); portrait uses a taller zig-zag
+const POS_L = [[12, 70], [24, 46], [36, 70], [46, 42], [57, 68], [66, 38], [74, 64], [84, 40], [90, 66], [80, 84]];
+const POS_P = [[22, 20], [50, 16], [78, 26], [62, 38], [30, 42], [22, 58], [52, 62], [80, 66], [64, 80], [32, 84]];
+function showMap() {
+  clear(); guide(null); $lady.style.display = 'none';
+  const port = innerHeight > innerWidth;
+  const pos = port ? POS_P : POS_L;
+  const map = el('div', 'map');
+  const pts = pos.map(([x, y]) => `${x},${y}`).join(' ');
+  map.innerHTML = `<svg class="paths" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#d9ccb0" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="stroke-width:7vmin"/><polyline points="${pts}" fill="none" stroke="#e8dec7" stroke-dasharray="1 3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="stroke-width:1.2vmin"/></svg>`;
+  // a few calm trees
+  const trees = port ? [[8, 34], [90, 48], [10, 72], [92, 90]] : [[6, 30], [30, 88], [52, 22], [96, 22], [62, 90]];
+  trees.forEach(([x, y]) => { const t = el('div', null, `<svg viewBox="0 0 60 80" style="width:13vmin;opacity:.9"><rect x="26" y="50" width="8" height="26" fill="#8a6a50"/><ellipse cx="30" cy="34" rx="24" ry="28" fill="#9db28c"/><ellipse cx="22" cy="26" rx="12" ry="12" fill="#a9b99b"/></svg>`); t.style.cssText = `position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-80%)`; map.appendChild(t); });
+  const last = store.get('last', '');
+  GAMES.forEach((g, i) => {
+    const s = el('button', 'stop', g.icon[0] === '<' ? g.icon : emo(g.icon));
+    s.style.left = pos[i][0] + '%'; s.style.top = pos[i][1] + '%';
+    const tr = el('div', 'tier'); const t = tierOf(g.id);
+    for (let k = 1; k <= 3; k++) tr.appendChild(el('i', k <= t ? 'on' : ''));
+    s.appendChild(tr);
+    onTap(s, () => { audio(); chime.soft(); say(g.name); playGame(g); });
+    map.appendChild(s);
+    if (g.id === last) { const lb = el('div', null, LADY); lb.style.cssText = `position:absolute;width:9vmin;left:${pos[i][0]}%;top:${pos[i][1]}%;transform:translate(10%,-120%);pointer-events:none`; map.appendChild(lb); }
+  });
+  const gear = el('button', 'rbtn', emo('⚙️')); gear.style.cssText = 'position:absolute;right:2.5vmin;top:2.5vmin;width:9vmin;height:9vmin;font-size:4.5vmin;opacity:.7';
+  onTap(gear, grownUps); map.appendChild(gear);
+  document.body.appendChild(map);
+  const tt = el('div', 'title', `${NAME}'s Woodland`); document.body.appendChild(tt);
+  say(`Where shall we go today, ${NAME}? Tap a place on the map.`);
+}
+
+/* ---------- grown-ups panel: voice, tiers, reset ---------- */
+function grownUps() {
+  loadVoice();
+  const p = el('div', 'panel');
+  const close = el('button', 'b', 'Close'); close.style.float = 'right'; onTap(close, () => { p.remove(); showMap(); });
+  p.append(close, el('h2', null, 'Grown-ups'));
+  p.append(el('h3', null, 'Level for each game (moves up by itself after 3 first-try answers in a row)'));
+  GAMES.forEach(g => {
+    const r = el('div', 'r'); r.append(el('span', 'n', `${g.icon[0] === '<' ? '' : g.icon} ${g.name} <small>(${store.get('baskets-' + g.id, 0)} baskets)</small>`));
+    [1, 2, 3].forEach(t => { const b = el('button', 'b' + (tierOf(g.id) === t ? ' sel' : ''), 'Tier ' + t); onTap(b, () => { store.set('tier-' + g.id, t); p.remove(); grownUps(); }); r.append(b); });
+    p.append(r);
+  });
+  p.append(el('h3', null, 'Voice'));
+  if (!voices.length) p.append(el('p', null, 'No voices found. On a Fire tablet check Settings → Accessibility → Text-to-Speech.'));
+  voices.forEach(v => {
+    const r = el('div', 'r'); r.append(el('span', 'n', `${v.name} <small>${v.lang}</small>`));
+    const t = el('button', 'b', 'Try'); onTap(t, () => { const o = voice; voice = v; say(`Hello ${NAME}! Let's play in the woods.`); voice = o; });
+    const u = el('button', 'b' + (voice && voice.name === v.name ? ' sel' : ''), 'Use'); onTap(u, () => { voice = v; store.set('voice', v.name); p.remove(); grownUps(); });
+    r.append(t, u); p.append(r);
+  });
+  const rs = el('button', 'b', 'Reset all progress'); rs.style.marginTop = '2vmin';
+  onTap(rs, () => { const v = store.get('voice', ''); try { localStorage.setItem(KEY, JSON.stringify({ voice: v })); } catch (e) {} p.remove(); grownUps(); });
+  p.append(rs);
+  document.body.appendChild(p);
+}
+
+/* ---------- start (one tap unlocks sound on iPad/Fire) ---------- */
+function showStart() {
+  const s = el('div', 'start');
+  s.innerHTML = `<div class="lb">${LADY}</div><h1>${NAME}'s<br>Woodland</h1>`;
+  const go = el('button', 'go', '▶'); s.appendChild(go);
+  onTap(go, () => { audio(); chime.good(); showMap(); });
+  document.body.appendChild(s);
+  $lady.style.display = 'none'; guide(null);
+}
+addEventListener('resize', () => { if (document.querySelector('.map')) showMap(); });
+showStart();
+</script>
+</body>
+</html>

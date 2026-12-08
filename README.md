@@ -15,3 +15,7 @@ Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani/ — ⚙️ o
 ## Imaani's Ladybug Adventure v3
 In `imaani-v3/`: v2 plus the Sparkle Squad (Starla, Rosie, Luna, Pip: original pop-star kids drawn in SVG, `squad.js`) who cheer Imaani on, and a Makeover studio (hair, make-up, outfits, accessories). v2 in `imaani/` is unchanged.
 Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani-v3/
+
+## Imaani's Woodland (v4)
+In `imaani-v4/index.html` (one self-contained file): a calm, low-stimulation EYFS Reception game with a woodland map and 10 mini-games (tracing, phonics, subitising, blending, number bonds, word chains, number sequences, sentences, word writing), each with 3 adaptive tiers. v1–v3 are unchanged.
+Play: https://oscarnovasolutions-tech.github.io/fight-night/imaani-v4/
